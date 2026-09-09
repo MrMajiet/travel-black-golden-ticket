@@ -3,13 +3,17 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Travel Black Golden Ticket leaderboard API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: public
+    description: Public competition pages
+  - name: admin
+    description: Authenticated competition management
 paths:
   /healthz:
     get:
@@ -24,6 +28,275 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /standings:
+    get:
+      operationId: getStandings
+      tags: [public]
+      summary: Get the current public standings
+      responses:
+        "200":
+          description: Public standings with booking values removed
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Standings"
+  /prizes:
+    get:
+      operationId: getPrizes
+      tags: [public]
+      summary: Get public prizes
+      responses:
+        "200":
+          description: Prize list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Prize"
+  /terms:
+    get:
+      operationId: getTerms
+      tags: [public]
+      summary: Get public terms
+      responses:
+        "200":
+          description: Competition terms
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Terms"
+  /admin/session:
+    get:
+      operationId: getAdminSession
+      tags: [admin]
+      summary: Check whether the admin session is active
+      responses:
+        "200":
+          description: Session state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSession"
+  /admin/login:
+    post:
+      operationId: adminLogin
+      tags: [admin]
+      summary: Sign in to the admin panel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginInput"
+      responses:
+        "200":
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSession"
+        "401":
+          description: Invalid password
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /admin/logout:
+    post:
+      operationId: adminLogout
+      tags: [admin]
+      summary: End the admin session
+      responses:
+        "204":
+          description: Signed out
+  /admin/settings:
+    get:
+      operationId: getAdminSettings
+      tags: [admin]
+      summary: Get competition settings
+      responses:
+        "200":
+          description: Competition settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Settings"
+    patch:
+      operationId: updateAdminSettings
+      tags: [admin]
+      summary: Update competition settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SettingsUpdate"
+      responses:
+        "200":
+          description: Updated settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Settings"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /admin/prizes:
+    get:
+      operationId: getAdminPrizes
+      tags: [admin]
+      summary: Get prizes for editing
+      responses:
+        "200":
+          description: Prize list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Prize"
+    patch:
+      operationId: updateAdminPrizes
+      tags: [admin]
+      summary: Replace the editable prize list
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PrizeListUpdate"
+      responses:
+        "200":
+          description: Updated prizes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Prize"
+  /admin/terms:
+    get:
+      operationId: getAdminTerms
+      tags: [admin]
+      summary: Get terms for editing
+      responses:
+        "200":
+          description: Editable terms
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Terms"
+    patch:
+      operationId: updateAdminTerms
+      tags: [admin]
+      summary: Replace the terms list
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TermsUpdate"
+      responses:
+        "200":
+          description: Updated terms
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Terms"
+  /admin/preview:
+    post:
+      operationId: previewStandings
+      tags: [admin]
+      summary: Preview a parsed roster without saving
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RosterInput"
+      responses:
+        "200":
+          description: Computed preview and diff
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Preview"
+        "400":
+          description: Invalid roster
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /admin/publish:
+    post:
+      operationId: publishStandings
+      tags: [admin]
+      summary: Publish a new live snapshot
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublishInput"
+      responses:
+        "201":
+          description: Published snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishResult"
+        "400":
+          description: Invalid roster or dropped consultant confirmation missing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /admin/snapshots:
+    get:
+      operationId: getAdminSnapshots
+      tags: [admin]
+      summary: Get publish history
+      responses:
+        "200":
+          description: Previous snapshots
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SnapshotSummary"
+  /admin/revert/{id}:
+    post:
+      operationId: revertSnapshot
+      tags: [admin]
+      summary: Revert to an earlier snapshot
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: number
+      responses:
+        "200":
+          description: Reverted snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishResult"
+        "404":
+          description: Snapshot not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 components:
   schemas:
     HealthStatus:
@@ -33,4 +306,339 @@ components:
           type: string
       required:
         - status
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required: [error]
+    AdminSession:
+      type: object
+      properties:
+        authenticated:
+          type: boolean
+      required: [authenticated]
+    LoginInput:
+      type: object
+      properties:
+        password:
+          type: string
+          minLength: 1
+      required: [password]
+    Settings:
+      type: object
+      properties:
+        routeKm:
+          type: number
+          minimum: 1
+        packKm:
+          type: number
+          minimum: 1
+        opensAt:
+          type: string
+          format: date-time
+        closesAt:
+          type: string
+          format: date-time
+        cadence:
+          type: string
+        updatedLabel:
+          type: string
+        contactEmail:
+          type: string
+        legendBody:
+          type: string
+      required:
+        - routeKm
+        - packKm
+        - opensAt
+        - closesAt
+        - cadence
+        - updatedLabel
+        - contactEmail
+        - legendBody
+    SettingsUpdate:
+      type: object
+      properties:
+        routeKm:
+          type: number
+          minimum: 1
+        packKm:
+          type: number
+          minimum: 1
+        opensAt:
+          type: string
+          format: date-time
+        closesAt:
+          type: string
+          format: date-time
+        cadence:
+          type: string
+        updatedLabel:
+          type: string
+        contactEmail:
+          type: string
+        legendBody:
+          type: string
+    Prize:
+      type: object
+      properties:
+        id:
+          type: number
+        rankLabel:
+          type: string
+        tierLabel:
+          type: string
+        title:
+          type: string
+        detail:
+          type: string
+        isDraft:
+          type: boolean
+        sortOrder:
+          type: number
+      required: [id, rankLabel, tierLabel, title, detail, isDraft, sortOrder]
+    PrizeInput:
+      type: object
+      properties:
+        rankLabel:
+          type: string
+        tierLabel:
+          type: string
+        title:
+          type: string
+        detail:
+          type: string
+        isDraft:
+          type: boolean
+        sortOrder:
+          type: number
+      required: [rankLabel, tierLabel, title, detail, isDraft, sortOrder]
+    PrizeListUpdate:
+      type: object
+      properties:
+        prizes:
+          type: array
+          items:
+            $ref: "#/components/schemas/PrizeInput"
+      required: [prizes]
+    Terms:
+      type: object
+      properties:
+        terms:
+          type: array
+          items:
+            type: string
+      required: [terms]
+    TermsUpdate:
+      type: object
+      properties:
+        terms:
+          type: array
+          items:
+            type: string
+      required: [terms]
+    Standings:
+      type: object
+      properties:
+        updatedLabel:
+          type: string
+        cadence:
+          type: string
+        closesAt:
+          type: string
+          format: date-time
+        consultantCount:
+          type: number
+        agencyCount:
+          type: number
+        tightestFight:
+          oneOf:
+            - $ref: "#/components/schemas/Fight"
+            - type: "null"
+        biggestClimber:
+          oneOf:
+            - $ref: "#/components/schemas/Climber"
+            - type: "null"
+        packs:
+          type: array
+          items:
+            $ref: "#/components/schemas/Pack"
+      required:
+        - updatedLabel
+        - cadence
+        - closesAt
+        - consultantCount
+        - agencyCount
+        - tightestFight
+        - biggestClimber
+        - packs
+    Fight:
+      type: object
+      properties:
+        a:
+          type: string
+        b:
+          type: string
+        km:
+          type: number
+      required: [a, b, km]
+    Climber:
+      type: object
+      properties:
+        name:
+          type: string
+        places:
+          type: number
+      required: [name, places]
+    Pack:
+      type: object
+      properties:
+        name:
+          type: string
+        count:
+          type: number
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicEntry"
+      required: [name, count, entries]
+    PublicEntry:
+      type: object
+      properties:
+        position:
+          type: number
+        consultant:
+          type: string
+        company:
+          type: string
+        gapKm:
+          type:
+            - number
+            - "null"
+        backKm:
+          type: number
+        xPct:
+          type: number
+        movement:
+          type: number
+        isNew:
+          type: boolean
+        history:
+          type: array
+          items:
+            type: number
+      required:
+        - position
+        - consultant
+        - company
+        - gapKm
+        - backKm
+        - xPct
+        - movement
+        - isNew
+        - history
+    RosterEntry:
+      type: object
+      properties:
+        consultant:
+          type: string
+        company:
+          type: string
+        value:
+          type: number
+      required: [consultant, company, value]
+    RosterInput:
+      type: object
+      properties:
+        label:
+          type: string
+        entries:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/RosterEntry"
+      required: [label, entries]
+    PreviewEntry:
+      type: object
+      properties:
+        position:
+          type: number
+        consultant:
+          type: string
+        company:
+          type: string
+        value:
+          type: number
+        gapKm:
+          type:
+            - number
+            - "null"
+        movement:
+          type: number
+        isNew:
+          type: boolean
+      required: [position, consultant, company, value, gapKm, movement, isNew]
+    Preview:
+      type: object
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/PreviewEntry"
+        summary:
+          $ref: "#/components/schemas/PreviewSummary"
+        dropped:
+          type: array
+          items:
+            type: string
+      required: [entries, summary, dropped]
+    PreviewSummary:
+      type: object
+      properties:
+        consultantCount:
+          type: number
+        newCount:
+          type: number
+        droppedCount:
+          type: number
+        changedCount:
+          type: number
+      required: [consultantCount, newCount, droppedCount, changedCount]
+    PublishInput:
+      allOf:
+        - $ref: "#/components/schemas/RosterInput"
+        - type: object
+          properties:
+            confirmDropped:
+              type: boolean
+          required: [confirmDropped]
+    PublishResult:
+      type: object
+      properties:
+        id:
+          type: number
+        label:
+          type: string
+        publishedAt:
+          type: string
+          format: date-time
+        publicUrl:
+          type: string
+      required: [id, label, publishedAt, publicUrl]
+    SnapshotSummary:
+      type: object
+      properties:
+        id:
+          type: number
+        label:
+          type: string
+        publishedAt:
+          type: string
+          format: date-time
+        entryCount:
+          type: number
+        isLive:
+          type: boolean
+      required: [id, label, publishedAt, entryCount, isLive]
 

@@ -1,0 +1,1 @@
+- [Zod codegen compatibility](zod-codegen-compatibility.md) — this workspace’s Zod 3 runtime cannot consume Orval’s standalone integer/email helpers.
