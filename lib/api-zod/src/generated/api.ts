@@ -23,7 +23,10 @@ export const HealthCheckResponse = zod.object({
 export const GetStandingsResponse = zod.object({
   "updatedLabel": zod.string(),
   "cadence": zod.string(),
+  "opensAt": zod.coerce.date(),
   "closesAt": zod.coerce.date(),
+  "contactEmail": zod.string(),
+  "legendBody": zod.string(),
   "consultantCount": zod.number(),
   "agencyCount": zod.number(),
   "tightestFight": zod.union([zod.object({

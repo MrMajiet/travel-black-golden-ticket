@@ -12,7 +12,10 @@ import type { Pack } from './pack';
 export interface Standings {
   updatedLabel: string;
   cadence: string;
+  opensAt: Date;
   closesAt: Date;
+  contactEmail: string;
+  legendBody: string;
   consultantCount: number;
   agencyCount: number;
   tightestFight: Fight | null;

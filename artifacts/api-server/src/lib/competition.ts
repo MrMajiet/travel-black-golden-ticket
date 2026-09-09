@@ -1,31 +1,13 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 import {
   db,
+  DEFAULT_SETTINGS,
   entriesTable,
-  prizesTable,
   settingsTable,
   snapshotsTable,
   type Entry,
   type Settings,
 } from "@workspace/db";
-
-export const DEFAULT_LEGEND =
-  "No booking values appear anywhere on this page, not yours and not anyone else's. Your marker sits on the road according to how far you are from the consultant out front.\n\nThe figure on the right is the distance to the one place directly ahead of you. Where markers bunch together, that stretch of road is a real fight.";
-
-export const seedRoster = [
-  ["Sarah Nkosi", "Wilderness Safaris", 1842500],
-  ["James Whitfield", "Cape Concierge Travel", 1798000],
-  ["Amina Patel", "Indaba Destination Services", 1602300],
-  ["Thabo Molefe", "Southern Cross DMC", 1204750],
-  ["Claire Duvenage", "Atelier Africa", 1168400],
-  ["Michael Brennan", "Rhino Africa", 921600],
-  ["Lindiwe Dlamini", "Go2Africa", 884200],
-  ["Peter Vogel", "African Portfolio", 640900],
-  ["Nadia Sharif", "Timbuktu Travel", 612500],
-  ["Grant Oosthuizen", "Jenman African Safaris", 438100],
-  ["Rebecca Adeyemi", "Extraordinary Journeys", 361400],
-  ["Daniel Kruger", "Springbok Atlas", 287900],
-] as const;
 
 export type RosterRow = {
   consultant: string;
@@ -54,108 +36,18 @@ export type ComputedPreview = {
 export async function getSettings(): Promise<Settings> {
   const [settings] = await db.select().from(settingsTable).where(eq(settingsTable.id, 1));
   if (!settings) {
-    throw new Error("Competition settings have not been seeded");
+    throw new Error("Competition settings have not been configured");
   }
   return settings;
 }
 
-export async function ensureSeedData(): Promise<void> {
+// Production startup only ensures the single settings row exists. It never
+// inserts consultants, booking values, snapshots or prizes. Placeholder
+// fixtures live exclusively in the @workspace/scripts seed command.
+export async function ensureSettings(): Promise<void> {
   const [settings] = await db.select().from(settingsTable).where(eq(settingsTable.id, 1));
-  if (!settings) {
-    await db.insert(settingsTable).values({
-      id: 1,
-      routeKm: 1600,
-      packKm: 130,
-      opensAt: new Date("2026-09-01T00:00:00+02:00"),
-      closesAt: new Date("2027-08-31T23:59:59+02:00"),
-      cadenceLabel: "Refreshed monthly",
-      updatedLabel: "28 August 2026",
-      contactEmail: "hello@travelblack.co.za",
-      legendBody: DEFAULT_LEGEND,
-      terms: [
-        "The competition runs from 1 September 2026 to 31 August 2027.",
-        "Standings are refreshed once each month after confirmed bookings are reconciled.",
-        "Only confirmed bookings count towards a consultant's position.",
-        "Travel Black may review and correct entries where booking details change.",
-        "Prizes are subject to final confirmation and the published competition terms.",
-        "Questions about a position should be directed to your Travel Black contact.",
-      ],
-    });
-  }
-
-  const snapshots = await db.select().from(snapshotsTable).orderBy(asc(snapshotsTable.publishedAt));
-  if (snapshots.length > 0) {
-    return;
-  }
-
-  const shuffleOrders = [
-    [2, 0, 1, 3, 4, 6, 5, 7, 8, 10, 9, 11],
-    [1, 2, 0, 4, 3, 5, 7, 6, 8, 9, 11, 10],
-    [0, 1, 3, 2, 5, 4, 6, 8, 7, 10, 9, 11],
-    [0, 1, 2, 3, 4, 5, 6, 7, 9, 8, 10, 11],
-    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
-  ];
-  const dates = [
-    "2026-04-28T09:00:00+02:00",
-    "2026-05-28T09:00:00+02:00",
-    "2026-06-28T09:00:00+02:00",
-    "2026-07-28T09:00:00+02:00",
-    "2026-08-28T09:00:00+02:00",
-  ];
-
-  await db.transaction(async (tx) => {
-    for (let i = 0; i < shuffleOrders.length; i += 1) {
-      const order = shuffleOrders[i];
-      const sorted = order.map((index) => seedRoster[index]);
-      const [snapshot] = await tx
-        .insert(snapshotsTable)
-        .values({
-          label: i === shuffleOrders.length - 1 ? "28 August 2026" : dates[i].slice(0, 10),
-          publishedAt: new Date(dates[i]),
-          isLive: i === shuffleOrders.length - 1,
-          createdBy: "seed",
-        })
-        .returning();
-      if (!snapshot) {
-        throw new Error("Could not create seed snapshot");
-      }
-      await tx.insert(entriesTable).values(
-        sorted.map((row, index) => ({
-          snapshotId: snapshot.id,
-          consultant: row[0],
-          company: row[1],
-          value: String(row[2]),
-          position: index + 1,
-        })),
-      );
-    }
-    await tx.insert(prizesTable).values([
-      {
-        rankLabel: "01",
-        tierLabel: "Grand prize",
-        title: "Two tickets to Mauritius",
-        detail: "Return flights for two.",
-        isDraft: false,
-        sortOrder: 1,
-      },
-      {
-        rankLabel: "02",
-        tierLabel: "Runner up",
-        title: "To be confirmed",
-        detail: "Placeholder until signed off.",
-        isDraft: true,
-        sortOrder: 2,
-      },
-      {
-        rankLabel: "03",
-        tierLabel: "Third place",
-        title: "To be confirmed",
-        detail: "Placeholder until signed off.",
-        isDraft: true,
-        sortOrder: 3,
-      },
-    ]);
-  });
+  if (settings) return;
+  await db.insert(settingsTable).values({ id: 1, ...DEFAULT_SETTINGS });
 }
 
 export async function getLiveSnapshot(): Promise<{ snapshot: typeof snapshotsTable.$inferSelect | undefined; entries: Entry[] }> {

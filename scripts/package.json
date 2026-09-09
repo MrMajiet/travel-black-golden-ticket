@@ -5,10 +5,18 @@
   "type": "module",
   "scripts": {
     "hello": "tsx ./src/hello.ts",
+    "seed:placeholder": "cross-env SEED_PLACEHOLDER=true tsx ./src/seed-placeholder.ts",
+    "seed:clear": "cross-env SEED_PLACEHOLDER_CLEAR=true tsx ./src/clear-placeholder.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@workspace/db": "workspace:*",
+    "dotenv": "^17.2.3",
+    "drizzle-orm": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "cross-env": "^7.0.3",
     "tsx": "catalog:"
   }
 }

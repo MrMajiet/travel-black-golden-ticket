@@ -112,7 +112,10 @@ export interface Pack {
 export interface Standings {
   updatedLabel: string;
   cadence: string;
+  opensAt: string;
   closesAt: string;
+  contactEmail: string;
+  legendBody: string;
   consultantCount: number;
   agencyCount: number;
   tightestFight: Fight | null;

@@ -445,9 +445,16 @@ components:
           type: string
         cadence:
           type: string
+        opensAt:
+          type: string
+          format: date-time
         closesAt:
           type: string
           format: date-time
+        contactEmail:
+          type: string
+        legendBody:
+          type: string
         consultantCount:
           type: number
         agencyCount:
@@ -467,7 +474,10 @@ components:
       required:
         - updatedLabel
         - cadence
+        - opensAt
         - closesAt
+        - contactEmail
+        - legendBody
         - consultantCount
         - agencyCount
         - tightestFight

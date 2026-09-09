@@ -1,0 +1,24 @@
+import { createInsertSchema } from "drizzle-zod";
+import { integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { z } from "zod/v4";
+import { competitionsTable } from "./competitions";
+
+export const importsTable = pgTable("imports", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  competitionId: integer("competition_id")
+    .notNull()
+    .references(() => competitionsTable.id),
+  sourceType: text("source_type").notNull().default("manual"),
+  sourceFilename: text("source_filename"),
+  reportingPeriod: text("reporting_period"),
+  importedAt: timestamp("imported_at", { withTimezone: true }).notNull().defaultNow(),
+  importedBy: text("imported_by").notNull().default("admin"),
+  status: text("status").notNull().default("accepted"),
+  rowCount: integer("row_count").notNull().default(0),
+  errorCount: integer("error_count").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const insertImportSchema = createInsertSchema(importsTable);
+export type InsertImport = z.infer<typeof insertImportSchema>;
+export type Import = typeof importsTable.$inferSelect;

@@ -22,7 +22,10 @@ router.get("/standings", async (req, res): Promise<void> => {
       GetStandingsResponse.parse({
         updatedLabel: settings.updatedLabel,
         cadence: settings.cadenceLabel,
+        opensAt: settings.opensAt,
         closesAt: settings.closesAt,
+        contactEmail: settings.contactEmail,
+        legendBody: settings.legendBody,
         consultantCount: 0,
         agencyCount: 0,
         tightestFight: null,
@@ -101,7 +104,10 @@ router.get("/standings", async (req, res): Promise<void> => {
     GetStandingsResponse.parse({
       updatedLabel: isoDateLabel(snapshot.publishedAt),
       cadence: settings.cadenceLabel,
+      opensAt: settings.opensAt,
       closesAt: settings.closesAt,
+      contactEmail: settings.contactEmail,
+      legendBody: settings.legendBody,
       consultantCount: entries.length,
       agencyCount: new Set(entries.map((entry) => entry.company)).size,
       tightestFight: tightest,

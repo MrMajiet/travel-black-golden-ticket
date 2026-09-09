@@ -37,6 +37,56 @@ The public page is at `http://localhost:3000` and the admin desk at
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
 - `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
 
+## Placeholder data (development fixtures)
+
+Placeholder consultants, booking values, snapshots and prizes exist **only** as an
+explicit, opt-in development fixture. Production startup never seeds them.
+
+```powershell
+# Insert 5 placeholder snapshots + 60 placeholder entries + 3 placeholder prizes
+# (refuses in NODE_ENV=production and refuses when the database already has snapshots)
+pnpm --filter @workspace/scripts seed:placeholder
+
+# Safely remove all seed-created snapshots and their entries (createdBy = 'seed').
+# Prizes have no provenance, so they are left untouched for you to review/delete.
+pnpm --filter @workspace/scripts seed:clear
+```
+
+If your database still contains placeholder rows from an older build, run
+`seed:clear` to unpublish them. The public board then shows the "standings not
+published yet" empty state until a real roster is published from the admin desk.
+
+## Admin-editable content
+
+Everything below is edited in the admin desk and served to the public page from
+the database via `GET /api/standings`, `/api/prizes` and `/api/terms`:
+
+- Competition opening and closing dates (`opensAt` / `closesAt`) — shown in the
+  hero countdown band, e.g. "Race opens 1 September 2026 · Race closes 31 August 2027".
+- Route and pack distances (`routeKm` / `packKm`) — shape the distance and pack
+  columns on the leaderboard.
+- Update cadence and the visible update label (`cadenceLabel` / `updatedLabel`).
+- Contact email (`contactEmail`) — rendered as the "Questions about the race?"
+  link in the footer (replaces any previously hardcoded address).
+- Legend copy (`legendBody`) — rendered as the "How to read this board" band
+  above the field, preserving its paragraph breaks.
+- Prizes and public terms — rendered verbatim on the public page.
+
+After an admin save the affected React Query keys are invalidated, so the board
+and the admin form both refetch and show the saved value.
+
+## Fixed brand copy
+
+Some text is intentionally static because no admin field backs it. Keep it
+consistent with the settings data when the competition dates change:
+
+- Hero tagline: "A journey measured in kilometres, ambition and the places you
+  take your clients next."
+- Section headings and labels (LIVE STANDINGS, The Field, Prizes, Terms,
+  CONSULTANT COMPETITION, etc.).
+- Footer brand blurb: "Travel Black creates considered journeys for clients who
+  expect the rare and remarkable."
+
 ## Environment variables
 
 | Variable         | Where        | Purpose                                              |
@@ -60,7 +110,7 @@ The public page is at `http://localhost:3000` and the admin desk at
 ## Where things live
 
 - `artifacts/travel-black-golden-ticket` — React/Vite public board and `/admin` publishing desk.
-- `artifacts/api-server/src/lib/competition.ts` — distance calculations, pack grouping, seed data, and public response shaping.
+- `artifacts/api-server/src/lib/competition.ts` — distance calculations, pack grouping, settings bootstrap, and public response shaping.
 - `artifacts/api-server/src/lib/admin-auth.ts` — signed httpOnly admin session cookie and login rate limiting.
 - `lib/db/src/schema/` — Drizzle tables for settings, prizes, snapshots, and entries.
 - `lib/api-spec/openapi.yaml` — source of truth for generated API hooks and server validation schemas.
@@ -71,7 +121,8 @@ The public page is at `http://localhost:3000` and the admin desk at
 - Public standings are hand-shaped field by field so the raw booking value column cannot cross the API boundary.
 - Snapshot positions are frozen at publish time, while current route settings only affect displayed distances.
 - The admin session is a signed, short-lived httpOnly cookie backed by the secure `ADMIN_PASSWORD` and `SESSION_SECRET` secrets.
-- The included roster and five snapshots are placeholder seed data for review.
+- Production startup never inserts consultants, booking values, snapshots or prizes. The only write it performs is a settings-row bootstrap when the row is missing.
+- Placeholder standings/prizes exist only as an explicit, opt-in development fixture.
 
 ## Product
 

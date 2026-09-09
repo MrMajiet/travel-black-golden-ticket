@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 test("public standings never serialise booking values", async () => {
-  const response = await fetch("http://localhost:80/api/standings");
+  const baseUrl = process.env.PUBLIC_API_URL ?? `http://localhost:${process.env.API_PORT ?? 5000}`;
+  const response = await fetch(`${baseUrl}/api/standings`);
   assert.equal(response.status, 200);
   const body = await response.text();
   assert.doesNotMatch(body, /"value"\s*:/i);
