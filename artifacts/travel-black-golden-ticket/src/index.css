@@ -43,26 +43,27 @@
   --cognac:     #402E28;   /* official brand secondary */
 
   /* --- gold ramp (the accent) --- */
-  --gold-900:   #2E2209;
-  --gold-800:   #4E3A10;
-  --gold-700:   #7A5C1C;
-  --gold-600:   #A6812A;
-  --gold-500:   #C9A227;   /* core gold */
-  --gold-400:   #D9B84C;
-  --gold-300:   #E6C868;
-  --gold-200:   #F0DC96;
-  --gold-100:   #F7ECC4;   /* specular */
+  --gold-900:   #46340A;
+  --gold-800:   #6B4E0C;
+  --gold-700:   #8F6A12;
+  --gold-600:   #AD841E;
+  --gold-500:   #C99922;   /* core gold */
+  --gold-400:   #E0B23A;
+  --gold-300:   #EAC253;
+  --gold-200:   #F2CF6F;
+  --gold-100:   #F6DB8D;   /* specular */
 
   /* --- neutrals --- */
   --pearl:       #F0EAE5;  /* official brand off-white */
   --pearl-dim:   #A39A92;
+  --pearl-quiet: #8C837A;  /* midway between faint and dim */
   --pearl-faint: #6C635B;
 
   /* --- derived --- */
-  --hair:       rgba(230, 200, 104, 0.13);
-  --hair-soft:  rgba(230, 200, 104, 0.07);
-  --wash:       rgba(201, 162, 39, 0.10);
-  --glow:       rgba(230, 200, 104, 0.55);
+  --hair:       rgba(234, 194, 83, 0.13);
+  --hair-soft:  rgba(234, 194, 83, 0.07);
+  --wash:       rgba(201, 153, 34, 0.10);
+  --glow:       rgba(234, 194, 83, 0.55);
 
   /* --- shadcn bridge, kept so the admin UI keeps working --- */
   --background: 30 13% 4%;
@@ -71,8 +72,8 @@
   --card-foreground: 30 19% 93%;
   --border: 42 34% 14%;
   --input: 42 30% 18%;
-  --ring: 45 72% 66%;
-  --primary: 45 72% 66%;
+  --ring: 44 75% 58%;
+  --primary: 44 75% 58%;
   --primary-foreground: 30 13% 4%;
   --secondary: 24 14% 10%;
   --secondary-foreground: 30 19% 93%;
@@ -123,7 +124,15 @@
   text-transform: uppercase;
   color: var(--gold-400);
 }
-.eyebrow-quiet { color: var(--pearl-faint); }
+.eyebrow-quiet { color: var(--pearl-quiet); }
+
+.tb-navlink {
+  transition: color 0.3s ease, text-shadow 0.3s ease;
+}
+.tb-navlink:hover {
+  color: var(--gold-200);
+  text-shadow: 0 0 14px rgba(234, 194, 83, 0.45), 0 0 32px rgba(234, 194, 83, 0.22);
+}
 
 .tnum { font-variant-numeric: tabular-nums; }
 
@@ -146,7 +155,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background-image: radial-gradient(circle, rgba(240, 220, 150, 0.55) 0.9px, transparent 1.4px);
+  background-image: radial-gradient(circle, rgba(242, 207, 111, 0.55) 0.9px, transparent 1.4px);
   background-size: 13px 13px;
   -webkit-mask-image: radial-gradient(ellipse 62% 55% at 50% 52%, #000 8%, transparent 72%);
           mask-image: radial-gradient(ellipse 62% 55% at 50% 52%, #000 8%, transparent 72%);
@@ -161,11 +170,57 @@
   width: min(1600px, 175vw);
   height: min(1100px, 125vh);
   background:
-    radial-gradient(ellipse 40% 38% at 50% 50%, rgba(230, 200, 104, 0.17), transparent 68%),
-    radial-gradient(ellipse 66% 54% at 50% 56%, rgba(122, 92, 28, 0.24), transparent 72%);
+    radial-gradient(ellipse 40% 38% at 50% 50%, rgba(234, 194, 83, 0.17), transparent 68%),
+    radial-gradient(ellipse 66% 54% at 50% 56%, rgba(143, 106, 18, 0.24), transparent 72%);
   animation: tb-breathe 9s ease-in-out infinite;
 }
 @keyframes tb-breathe { 0%, 100% { opacity: 0.78; } 50% { opacity: 1; } }
+
+/* compass rings: the concentric circles on the hero's right edge. Each ring
+   expands from the shared centre to its resting size, outer first; they
+   re-fire every time the pointer crosses the disc. */
+.tb-rings { pointer-events: none; }
+.tb-ring {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+  opacity: 1;
+  animation-duration: 1.05s;
+  animation-timing-function: cubic-bezier(.17, .84, .32, 1.1);
+  animation-fill-mode: both;
+  animation-iteration-count: 1;
+}
+.tb-ring--a {
+  inset: 0;
+  border: 1px solid rgba(201, 153, 34, 0.16);
+  transform: rotate(30deg);
+  animation-name: tb-ring-a;
+}
+.tb-ring--b {
+  inset: 48px;
+  border: 1px solid rgba(234, 194, 83, 0.10);
+  animation-name: tb-ring-pop;
+  animation-delay: 0.19s;
+}
+.tb-ring--c {
+  inset: 128px;
+  border: 1px solid rgba(201, 153, 34, 0.13);
+  animation-name: tb-ring-pop;
+  animation-delay: 0.38s;
+}
+@keyframes tb-ring-pop {
+  0%   { transform: scale(0.12); opacity: 0; }
+  58%  { opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes tb-ring-a {
+  0%   { transform: rotate(30deg) scale(0.12); opacity: 0; }
+  58%  { opacity: 1; }
+  100% { transform: rotate(30deg) scale(1); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tb-ring { animation: none; }
+}
 
 .tb-rule {
   height: 1px;
@@ -366,7 +421,7 @@
 .tb-col--1 .tb-pname {
   font-size: clamp(1.1rem, 2.8vw, 2rem);
   color: var(--gold-100);
-  text-shadow: 0 0 38px rgba(230, 200, 104, 0.35);
+  text-shadow: 0 0 38px rgba(234, 194, 83, 0.35);
 }
 .tb-pco {
   font-family: var(--app-font-mono);
@@ -383,8 +438,8 @@
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--gold-300);
-  border: 1px solid rgba(201, 162, 39, 0.42);
-  background: rgba(201, 162, 39, 0.10);
+  border: 1px solid rgba(201, 153, 34, 0.42);
+  background: rgba(201, 153, 34, 0.10);
   padding: 0.3rem 0.65rem;
   border-radius: 99px;
   margin-bottom: 0.95rem;
@@ -392,8 +447,8 @@
 }
 .tb-col--1 .tb-pill {
   color: var(--gold-100);
-  border-color: rgba(240, 220, 150, 0.55);
-  background: rgba(230, 200, 104, 0.12);
+  border-color: rgba(242, 207, 111, 0.55);
+  background: rgba(234, 194, 83, 0.12);
 }
 
 .tb-plinth-wrap { width: 100%; position: relative; }
@@ -425,7 +480,7 @@
   position: absolute;
   top: -20%; bottom: -20%;
   width: 58%;
-  background: linear-gradient(100deg, transparent 12%, rgba(247, 236, 196, 0.13) 50%, transparent 88%);
+  background: linear-gradient(100deg, transparent 12%, rgba(246, 219, 141, 0.13) 50%, transparent 88%);
   filter: blur(6px);
   transform: skewX(-14deg);
   animation: tb-glint 9s ease-in-out infinite;
@@ -437,10 +492,11 @@
 
 .tb-floor {
   position: relative;
-  height: 1px;
+  height: 2px;
   max-width: 900px;
   margin: 0 auto;
-  background: linear-gradient(90deg, transparent, rgba(230, 200, 104, 0.5) 15%, rgba(230, 200, 104, 0.5) 85%, transparent);
+  filter: blur(1.2px);
+  background: linear-gradient(90deg, transparent, rgba(234, 194, 83, 0.3) 14%, rgba(234, 194, 83, 0.3) 86%, transparent);
 }
 .tb-floor::after {
   content: '';
@@ -448,7 +504,7 @@
   left: 50%; top: -1px;
   transform: translateX(-50%);
   width: 72%; height: 96px;
-  background: radial-gradient(ellipse at 50% 0%, rgba(230, 200, 104, 0.2), transparent 72%);
+  background: radial-gradient(ellipse at 50% 0%, rgba(234, 194, 83, 0.15), transparent 72%);
 }
 
 /* ==========================================================================
@@ -499,7 +555,7 @@
   color: var(--gold-400);
   padding: 0.6rem 0 0.25rem;
 }
-.tb-pack--solo .tb-pack-name { color: var(--pearl-faint); }
+.tb-pack--solo .tb-pack-name { color: var(--gold-300); }
 
 .tb-row {
   position: relative;
@@ -520,7 +576,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, transparent, rgba(230, 200, 104, 0.07), transparent);
+  background: linear-gradient(90deg, transparent, rgba(234, 194, 83, 0.07), transparent);
   transform: translateX(-100%);
   pointer-events: none;
 }
@@ -557,11 +613,11 @@
 .tb-track-base { position: absolute; left: 0; right: 0; height: 1px; background: var(--hair); }
 .tb-trail {
   position: absolute; left: 0; height: 2px; width: 0;
-  background: linear-gradient(90deg, rgba(201, 162, 39, 0.10), var(--gold-500));
+  background: linear-gradient(90deg, rgba(201, 153, 34, 0.10), var(--gold-500));
   transition: width 1.25s cubic-bezier(.16,.84,.44,1);
 }
-.tb-row--podium .tb-trail { background: linear-gradient(90deg, rgba(201, 162, 39, 0.18), var(--gold-400)); }
-.tb-row--lead   .tb-trail { background: linear-gradient(90deg, rgba(230, 200, 104, 0.25), var(--gold-200)); }
+.tb-row--podium .tb-trail { background: linear-gradient(90deg, rgba(201, 153, 34, 0.18), var(--gold-400)); }
+.tb-row--lead   .tb-trail { background: linear-gradient(90deg, rgba(234, 194, 83, 0.25), var(--gold-200)); }
 .tb-dot {
   position: absolute; width: 9px; height: 9px; border-radius: 50%;
   background: var(--gold-500);
@@ -571,10 +627,10 @@
 .tb-row--podium .tb-dot { background: var(--gold-300); width: 11px; height: 11px; }
 .tb-row--lead .tb-dot {
   background: var(--gold-100); width: 13px; height: 13px;
-  box-shadow: 0 0 0 5px rgba(230, 200, 104, 0.13), 0 0 24px var(--glow);
+  box-shadow: 0 0 0 5px rgba(234, 194, 83, 0.13), 0 0 24px var(--glow);
 }
 .tb-row:hover .tb-dot, .tb-row.is-hit .tb-dot {
-  box-shadow: 0 0 0 7px rgba(230, 200, 104, 0.16), 0 0 30px var(--glow);
+  box-shadow: 0 0 0 7px rgba(234, 194, 83, 0.16), 0 0 30px var(--glow);
 }
 
 .tb-gap { font-family: var(--app-font-mono); font-size: 0.8125rem; color: var(--pearl-faint); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -631,7 +687,7 @@
 .tb-stat::after {
   content: ''; position: absolute; right: -20%; top: -80%;
   width: 50%; height: 260%;
-  background: radial-gradient(ellipse at center, rgba(230, 200, 104, 0.10), transparent 70%);
+  background: radial-gradient(ellipse at center, rgba(234, 194, 83, 0.10), transparent 70%);
   opacity: 0; transition: opacity 0.5s; pointer-events: none;
 }
 .tb-stat:hover::after { opacity: 1; }
@@ -655,26 +711,26 @@
 .tb-reward::after {
   content: ''; position: absolute; right: -10%; top: -60%;
   width: 46%; height: 220%;
-  background: radial-gradient(ellipse at center, rgba(230, 200, 104, 0.13), transparent 70%);
+  background: radial-gradient(ellipse at center, rgba(234, 194, 83, 0.13), transparent 70%);
   pointer-events: none;
 }
 .tb-reward::before {
   content: ''; position: absolute; inset: 0;
-  background: linear-gradient(105deg, transparent 30%, rgba(247, 236, 196, 0.13) 50%, transparent 70%);
+  background: linear-gradient(105deg, transparent 30%, rgba(246, 219, 141, 0.13) 50%, transparent 70%);
   transform: translateX(-110%); pointer-events: none;
 }
 .tb-reward:hover::before { animation: tb-row-sweep 1s cubic-bezier(.16,.84,.32,1); }
 .tb-reward--1 {
-  background: linear-gradient(115deg, rgba(122, 92, 28, 0.34), var(--surface) 58%);
-  border-color: rgba(201, 162, 39, 0.5);
+  background: linear-gradient(115deg, rgba(143, 106, 18, 0.34), var(--surface) 58%);
+  border-color: rgba(201, 153, 34, 0.5);
 }
-.tb-reward--1::after { background: radial-gradient(ellipse at center, rgba(230, 200, 104, 0.26), transparent 70%); }
+.tb-reward--1::after { background: radial-gradient(ellipse at center, rgba(234, 194, 83, 0.26), transparent 70%); }
 .tb-reward-r {
   font-family: var(--app-font-serif);
   font-size: clamp(1.7rem, 4vw, 2.5rem);
   line-height: 1; color: var(--gold-400); min-width: 3.4rem;
 }
-.tb-reward--1 .tb-reward-r { color: var(--gold-100); text-shadow: 0 0 30px rgba(230, 200, 104, 0.42); }
+.tb-reward--1 .tb-reward-r { color: var(--gold-100); text-shadow: 0 0 30px rgba(234, 194, 83, 0.42); }
 .tb-chip {
   display: inline-block; font-family: var(--app-font-mono); font-size: 0.5625rem;
   letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold-300);
@@ -717,7 +773,7 @@
 .tb-btn-ghost {
   background: transparent; color: var(--gold-200); border: 1px solid var(--gold-700);
 }
-.tb-btn-ghost:hover:not(:disabled) { background: rgba(201, 162, 39, 0.12); border-color: var(--gold-500); }
+.tb-btn-ghost:hover:not(:disabled) { background: rgba(201, 153, 34, 0.12); border-color: var(--gold-500); }
 .tb-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
 /* ==========================================================================

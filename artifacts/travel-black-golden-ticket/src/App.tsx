@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import {
   getGetAdminImportsQueryKey,
@@ -187,7 +187,7 @@ function MarkInline({ compact = false }: { compact?: boolean }) {
       )}
       <div className={compact ? 'hidden sm:block' : ''}>
         <p className="font-data text-[9px] tracking-[.28em] text-[var(--gold-200)]">TRAVEL BLACK</p>
-        <p className="font-data text-[8px] tracking-[.18em] text-[var(--pearl-faint)]">THE GOLDEN TICKET</p>
+        <p className="font-data text-[8px] tracking-[.18em] text-[var(--pearl-quiet)]">THE GOLDEN TICKET</p>
       </div>
     </div>
   );
@@ -253,10 +253,10 @@ function PublicNav() {
         <MarkInline />
         <nav className="hidden items-center gap-8 md:flex">
           {[['#standings', 'Standings'], ['#prizes', 'Prizes'], ['#terms', 'Terms']].map(([href, label]) => (
-            <a key={href} data-testid={`link-${label.toLowerCase()}`} href={href} className="eyebrow eyebrow-quiet transition-colors hover:text-[var(--gold-200)]">{label}</a>
+            <a key={href} data-testid={`link-${label.toLowerCase()}`} href={href} className="eyebrow eyebrow-quiet tb-navlink">{label}</a>
           ))}
         </nav>
-        <Link data-testid="link-admin" href="/admin" className="eyebrow eyebrow-quiet transition-colors hover:text-[var(--gold-200)]">
+        <Link data-testid="link-admin" href="/admin" className="eyebrow eyebrow-quiet tb-navlink">
           Admin <span className="ml-1.5 text-[var(--gold-500)]">↗</span>
         </Link>
       </div>
@@ -314,7 +314,7 @@ function Countdown({ closesAt }: { closesAt: string }) {
                   {[...text].map((digit, dIndex) => (
                     <span
                       key={`${unit.l}-${dIndex}-${digit}`}
-                      className={`tb-clock-d ${unit.l === 'Sec' ? 'tb-tick' : ''}`}
+                      className="tb-clock-d tb-tick"
                     >
                       {digit}
                     </span>
@@ -334,23 +334,81 @@ function Countdown({ closesAt }: { closesAt: string }) {
    HERO
    ========================================================================== */
 
+/**
+ * compass-ring clusters: one tucked into the hero's top-right corner, a
+ * slightly smaller twin floating just above the rule that closes the title
+ * screen, bottom-left. Each entry carries its size and the functions that
+ * locate its centre so hover detection stays in step with the CSS position.
+ */
+const RING_SETS = [
+  {
+    id: 'top-right',
+    cls: 'absolute -right-32 top-12 hidden h-[600px] w-[600px] lg:block',
+    r: 300,
+    cx: (b: DOMRect) => b.right - 172,
+    cy: (b: DOMRect) => b.top + 348,
+  },
+  {
+    id: 'bottom-left',
+    cls: 'absolute -left-32 bottom-6 hidden h-[500px] w-[500px] lg:block',
+    r: 250,
+    cx: (b: DOMRect) => b.left + 122,
+    cy: (b: DOMRect) => b.bottom - 274,
+  },
+] as const;
+
 function Hero({ standings }: { standings: Standings }) {
   const ref = useReveal<HTMLDivElement>(0.05);
-  useEffect(() => { const node = ref.current; if (node) window.setTimeout(() => node.classList.add('is-in'), 60); }, [ref]);
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const overRings = useRef<Record<string, boolean>>({});
+  const [bursts, setBursts] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    const node = ref.current;
+    if (node) window.setTimeout(() => node.classList.add('is-in'), 60);
+    const timer = window.setTimeout(() => {
+      RING_SETS.forEach((s) => setBursts((p) => ({ ...p, [s.id]: (p[s.id] ?? 0) + 1 })));
+    }, 420);
+    return () => window.clearTimeout(timer);
+  }, [ref]);
+
+  /**
+   * Re-fire a set's cascade whenever the pointer crosses into its disc
+   * (rising edge), once per hover-in. Detection is distance-based, so no
+   * pointer capture and nothing gets blocked underneath.
+   */
+  const onRingsHover = (e: MouseEvent<HTMLElement>) => {
+    const node = sectionRef.current;
+    if (!node || node.getBoundingClientRect().width < 1024) return;
+    const box = node.getBoundingClientRect();
+    for (const s of RING_SETS) {
+      const inside = Math.hypot(e.clientX - s.cx(box), e.clientY - s.cy(box)) <= s.r;
+      if (inside && !overRings.current[s.id]) {
+        overRings.current[s.id] = true;
+        setBursts((p) => ({ ...p, [s.id]: (p[s.id] ?? 0) + 1 }));
+      } else if (!inside && overRings.current[s.id]) {
+        overRings.current[s.id] = false;
+      }
+    }
+  };
 
   return (
-    <section className="relative isolate overflow-hidden" style={{ minHeight: '92vh' }}>
+    <section ref={sectionRef} onMouseMove={onRingsHover} className="relative isolate overflow-hidden" style={{ minHeight: '92vh' }}>
       <div className="tb-aura" style={{ top: '-8%' }} />
       <div className="tb-halftone" />
-      {/* concentric rings, a quiet nod to a compass rose */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -right-40 top-24 hidden h-[600px] w-[600px] rounded-full lg:block"
-        style={{ border: '1px solid rgba(201,162,39,.16)', transform: 'rotate(30deg)' }}
-      >
-        <div className="absolute inset-12 rounded-full" style={{ border: '1px solid rgba(230,200,104,.10)' }} />
-        <div className="absolute inset-32 rounded-full" style={{ border: '1px solid rgba(201,162,39,.13)' }} />
-      </div>
+      {/* compass-ring clusters; they ring out in a cascade on load and each
+          time the pointer crosses into one of them */}
+      {RING_SETS.map((s) => (
+        <div
+          key={`tb-rings-${s.id}-${bursts[s.id] ?? 0}`}
+          aria-hidden="true"
+          className={`tb-rings ${s.cls}`}
+        >
+          <span className="tb-ring tb-ring--a" />
+          <span className="tb-ring tb-ring--b" />
+          <span className="tb-ring tb-ring--c" />
+        </div>
+      ))}
 
       <div ref={ref} className="tb-reveal relative mx-auto flex min-h-[92vh] max-w-[1400px] flex-col justify-center px-6 pb-20 pt-32 lg:px-12">
         <div className="mx-auto max-w-4xl text-center">
@@ -400,25 +458,25 @@ function Plinth({ place }: { place: number }) {
     <svg viewBox={`0 0 ${vbW} ${vbH}`} role="presentation" aria-hidden="true">
       <defs>
         <linearGradient id={`${g}f`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#6E5416" /><stop offset="42%" stopColor="#241B08" /><stop offset="100%" stopColor="#060504" />
+          <stop offset="0%" stopColor="#6B4E0C" /><stop offset="42%" stopColor="#241B08" /><stop offset="100%" stopColor="#060504" />
         </linearGradient>
         <linearGradient id={`${g}sh`} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stopColor="rgba(247,236,196,0)" />
-          <stop offset="26%" stopColor="rgba(247,236,196,.16)" />
-          <stop offset="44%" stopColor="rgba(247,236,196,0)" />
-          <stop offset="100%" stopColor="rgba(247,236,196,0)" />
+          <stop offset="0%" stopColor="rgba(246,219,141,0)" />
+          <stop offset="26%" stopColor="rgba(246,219,141,.16)" />
+          <stop offset="44%" stopColor="rgba(246,219,141,0)" />
+          <stop offset="100%" stopColor="rgba(246,219,141,0)" />
         </linearGradient>
         <linearGradient id={`${g}t`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#E0C25C" /><stop offset="100%" stopColor="#8A6A22" />
+          <stop offset="0%" stopColor="#F2CF6F" /><stop offset="100%" stopColor="#AD841E" />
         </linearGradient>
         <linearGradient id={`${g}s`} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stopColor="#33270C" /><stop offset="100%" stopColor="#080604" />
+          <stop offset="0%" stopColor="#4A380D" /><stop offset="100%" stopColor="#080604" />
         </linearGradient>
         <linearGradient id={`${g}e`} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stopColor="rgba(247,236,196,.15)" /><stop offset="42%" stopColor="rgba(247,236,196,.95)" /><stop offset="100%" stopColor="rgba(247,236,196,.2)" />
+          <stop offset="0%" stopColor="rgba(246,219,141,.15)" /><stop offset="42%" stopColor="rgba(246,219,141,.95)" /><stop offset="100%" stopColor="rgba(246,219,141,.2)" />
         </linearGradient>
         <linearGradient id={`${g}r`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="rgba(247,236,196,.6)" /><stop offset="100%" stopColor="rgba(247,236,196,0)" />
+          <stop offset="0%" stopColor="rgba(246,219,141,.6)" /><stop offset="100%" stopColor="rgba(246,219,141,0)" />
         </linearGradient>
       </defs>
       <polygon points={side} fill={`url(#${g}s)`} />
@@ -430,7 +488,7 @@ function Plinth({ place }: { place: number }) {
       <text
         x={x0 + W / 2} y={y0 + h * 0.62} textAnchor="middle"
         fontFamily="Bodoni Moda, serif" fontSize={Math.min(h * 0.66, 54)}
-        fill="#F7ECC4" fillOpacity="0.15"
+        fill="#F6DB8D" fillOpacity="0.15"
       >{place}</text>
     </svg>
   );
@@ -1215,7 +1273,7 @@ function defaultDraft(row: ImportRowReport): RowDraft {
 function StatusChip({ status }: { status: string }) {
   const label = status === 'pending_review' ? 'Pending review' : status === 'published' ? 'Published' : 'Accepted';
   const style = status === 'published'
-    ? { color: 'var(--gold-200)', borderColor: 'var(--gold-600)', background: 'rgba(201, 162, 39, 0.10)' }
+    ? { color: 'var(--gold-200)', borderColor: 'var(--gold-600)', background: 'rgba(201, 153, 34, 0.10)' }
     : { color: 'var(--pearl-dim)', borderColor: 'var(--hair)', background: 'transparent' };
   return (
     <span className="rounded-[2px] border px-2 py-1 font-data text-[9px] uppercase tracking-[.12em]" style={style}>{label}</span>
