@@ -277,6 +277,7 @@
   color: var(--pearl);
 }
 .tb-clock-n.is-gold { color: var(--gold-200); }
+.tb-clock-d { display: inline-block; }
 .tb-clock-l {
   font-family: var(--app-font-mono);
   font-size: 0.5625rem;

@@ -304,17 +304,27 @@ function Countdown({ closesAt }: { closesAt: string }) {
     <div aria-live="off">
       <span className="sr-only">Competition closes on {closingDate}</span>
       <div className="tb-clock">
-        {units.map((unit, index) => (
-          <div key={unit.l} className="contents">
-            {index > 0 && <span className="tb-clock-sep">&bull;</span>}
-            <div className="tb-clock-u">
-              <span key={`${unit.l}-${unit.n}`} className={`tb-clock-n ${index === 0 ? 'is-gold' : ''} ${unit.l === 'Sec' ? 'tb-tick' : ''}`}>
-                {unit.pad ? String(unit.n).padStart(2, '0') : unit.n}
-              </span>
-              <span className="tb-clock-l">{unit.l}</span>
+        {units.map((unit, index) => {
+          const text = String(unit.pad ? String(unit.n).padStart(2, '0') : unit.n);
+          return (
+            <div key={unit.l} className="contents">
+              {index > 0 && <span className="tb-clock-sep">&bull;</span>}
+              <div className="tb-clock-u">
+                <span className={`tb-clock-n ${index === 0 ? 'is-gold' : ''}`}>
+                  {[...text].map((digit, dIndex) => (
+                    <span
+                      key={`${unit.l}-${dIndex}-${digit}`}
+                      className={`tb-clock-d ${unit.l === 'Sec' ? 'tb-tick' : ''}`}
+                    >
+                      {digit}
+                    </span>
+                  ))}
+                </span>
+                <span className="tb-clock-l">{unit.l}</span>
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
@@ -344,8 +354,7 @@ function Hero({ standings }: { standings: Standings }) {
 
       <div ref={ref} className="tb-reveal relative mx-auto flex min-h-[92vh] max-w-[1400px] flex-col justify-center px-6 pb-20 pt-32 lg:px-12">
         <div className="mx-auto max-w-4xl text-center">
-          <BrandLockup width={150} />
-          <p className="eyebrow mt-8">Consultant Competition</p>
+          <p className="eyebrow">Consultant Competition</p>
 
           <h1 className="font-display mt-5 text-[clamp(3.2rem,10vw,8.5rem)] leading-[.9] tracking-[-.03em]">
             <span className="tb-line"><span>The</span></span>
