@@ -8,4 +8,6 @@
 
 export interface ImportPublishInput {
   confirmDropped: boolean;
+  /** Required to publish while the competition window is closed. */
+  overrideWhenClosed?: boolean;
 }

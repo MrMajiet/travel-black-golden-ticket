@@ -12,4 +12,8 @@ export interface SnapshotSummary {
   publishedAt: Date;
   entryCount: number;
   isLive: boolean;
+  importId: number | null;
+  /** When non-null this snapshot is the immutable result of a revert of the referenced snapshot. */
+  restoredFromSnapshotId: number | null;
+  createdBy: string;
 }

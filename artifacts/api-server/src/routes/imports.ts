@@ -22,7 +22,7 @@ import {
   type Import,
   type ImportRow,
 } from "@workspace/db";
-import { getSettings, isoDateLabel } from "../lib/competition";
+import { competitionWindowMessage, getSettings, isoDateLabel } from "../lib/competition";
 import { requireAdmin } from "../lib/admin-auth";
 import {
   MAX_UPLOAD_BYTES,
@@ -463,6 +463,23 @@ router.post("/admin/imports/:id/publish", requireAdmin, async (req, res): Promis
   }
 
   const settings = await getSettings();
+  const windowBlock = competitionWindowMessage(settings);
+  if (windowBlock && body.data.overrideWhenClosed !== true) {
+    res.status(400).json({ error: windowBlock });
+    return;
+  }
+  const seen = new Set<string>();
+  for (const entry of accepted) {
+    const key = pairKey(entry.consultant, entry.company);
+    if (seen.has(key)) {
+      res.status(400).json({
+        error: `Duplicate consultant and agency pair in the roster: ${entry.consultant} / ${entry.company}. Resolve the duplicate before publishing.`,
+      });
+      return;
+    }
+    seen.add(key);
+  }
+
   const { preview, dropped } = await buildPreviewExtras(accepted, settings);
   if (dropped.length > 0 && !body.data.confirmDropped) {
     res.status(400).json({ error: `Confirm dropped consultants before publishing: ${dropped.join(", ")}` });
@@ -475,11 +492,14 @@ router.post("/admin/imports/:id/publish", requireAdmin, async (req, res): Promis
   );
 
   const now = new Date();
+  const actor = "admin";
   const [snapshot] = await db.transaction(async (tx) => {
+    // Serialise concurrent publishers so only one live snapshot can transition.
+    await tx.select().from(settingsTable).where(eq(settingsTable.id, 1)).for("update");
     await tx.update(snapshotsTable).set({ isLive: false }).where(eq(snapshotsTable.isLive, true));
     const created = await tx
       .insert(snapshotsTable)
-      .values({ label, publishedAt: now, isLive: true, createdBy: "admin" })
+      .values({ label, publishedAt: now, isLive: true, createdBy: actor, importId: importRow.id })
       .returning();
     if (!created[0]) throw new Error("Could not create snapshot");
 
@@ -517,6 +537,7 @@ router.post("/admin/imports/:id/publish", requireAdmin, async (req, res): Promis
       .where(eq(settingsTable.id, 1));
     await recordAuditAction(tx, {
       action: "publish_snapshot",
+      actor,
       entityType: "snapshot",
       entityId: created[0].id,
       after: {

@@ -271,7 +271,8 @@ export const PublishStandingsBody = zod.object({
   "value": zod.number()
 })).min(1)
 }).and(zod.object({
-  "confirmDropped": zod.boolean()
+  "confirmDropped": zod.boolean(),
+  "overrideWhenClosed": zod.boolean().optional().describe('Required to publish while the competition window is closed.')
 }))
 
 export const PublishStandingsResponse = zod.object({
@@ -290,16 +291,28 @@ export const GetAdminSnapshotsResponseItem = zod.object({
   "label": zod.string(),
   "publishedAt": zod.coerce.date(),
   "entryCount": zod.number(),
-  "isLive": zod.boolean()
+  "isLive": zod.boolean(),
+  "importId": zod.number().nullable(),
+  "restoredFromSnapshotId": zod.number().nullable().describe('When non-null this snapshot is the immutable result of a revert of the referenced snapshot.'),
+  "createdBy": zod.string()
 })
 export const GetAdminSnapshotsResponse = zod.array(GetAdminSnapshotsResponseItem)
 
 
 /**
+ * Creates a new immutable snapshot cloned from the selected historical snapshot (it never mutates the original), then makes it live. Requires a reason which is recorded in the audit log.
  * @summary Revert to an earlier snapshot
  */
 export const RevertSnapshotParams = zod.object({
   "id": zod.coerce.number()
+})
+
+export const revertSnapshotBodyReasonMin = 12;
+
+
+
+export const RevertSnapshotBody = zod.object({
+  "reason": zod.string().min(revertSnapshotBodyReasonMin).describe('Why this revert is happening. Recorded in the audit log.')
 })
 
 export const RevertSnapshotResponse = zod.object({
@@ -548,7 +561,8 @@ export const PublishImportParams = zod.object({
 })
 
 export const PublishImportBody = zod.object({
-  "confirmDropped": zod.boolean()
+  "confirmDropped": zod.boolean(),
+  "overrideWhenClosed": zod.boolean().optional().describe('Required to publish while the competition window is closed.')
 })
 
 export const PublishImportResponse = zod.object({

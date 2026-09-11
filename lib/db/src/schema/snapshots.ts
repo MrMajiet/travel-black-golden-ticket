@@ -8,6 +8,8 @@ export const snapshotsTable = pgTable("snapshots", {
   publishedAt: timestamp("published_at", { withTimezone: true }).notNull().defaultNow(),
   isLive: boolean("is_live").notNull().default(false),
   createdBy: text("created_by").notNull().default("admin"),
+  importId: integer("import_id"),
+  restoredFromSnapshotId: integer("restored_from_snapshot_id"),
 });
 
 export const insertSnapshotSchema = createInsertSchema(snapshotsTable);

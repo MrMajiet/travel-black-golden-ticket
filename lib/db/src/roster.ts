@@ -113,6 +113,7 @@ export type AuditActionInput = {
   action: string;
   entityType: string;
   entityId?: number;
+  actor?: string;
   before?: unknown;
   after?: unknown;
   reason?: string;
@@ -120,7 +121,7 @@ export type AuditActionInput = {
 
 export async function recordAuditAction(tx: DbTransaction, input: AuditActionInput): Promise<void> {
   await tx.insert(adminAuditLogsTable).values({
-    actor: "admin",
+    actor: input.actor ?? "admin",
     action: input.action,
     entityType: input.entityType,
     entityId: input.entityId,

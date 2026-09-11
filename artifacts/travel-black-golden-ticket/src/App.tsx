@@ -989,12 +989,14 @@ function RosterPanel() {
   const patchRow = useUpdateImportRow();
   const publish = usePublishImport();
   const imports = useGetAdminImports({ query: { queryKey: getGetAdminImportsQueryKey() } });
+  const settings = useGetAdminSettings({ query: { queryKey: getGetAdminSettingsQueryKey() } });
   const [label, setLabel] = useState('');
   const [raw, setRaw] = useState('');
   const [picked, setPicked] = useState<File | null>(null);
   const [report, setReport] = useState<ImportReport | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [confirmDropped, setConfirmDropped] = useState(false);
+  const [overrideWhenClosed, setOverrideWhenClosed] = useState(false);
   const [drafts, setDrafts] = useState<Record<number, RowDraft>>({});
   const [openImportId, setOpenImportId] = useState<number | null>(null);
   const resumed = useResumeReport(openImportId);
@@ -1012,11 +1014,16 @@ function RosterPanel() {
   const source = picked ?? (raw.trim().length > 0 ? new File([raw], 'paste.csv', { type: 'text/csv' }) : null);
   const importId = report?.importInfo.id ?? null;
   const needsDropConfirm = (report?.dropped.length ?? 0) > 0;
+  const windowClosed =
+    settings.data?.opensAt != null &&
+    settings.data.closesAt != null &&
+    (Date.now() < new Date(settings.data.opensAt).getTime() || Date.now() > new Date(settings.data.closesAt).getTime());
   const canPublish =
     report != null &&
     report.importInfo.status === 'pending_review' &&
     report.summary.publishable &&
-    (!needsDropConfirm || confirmDropped);
+    (!needsDropConfirm || confirmDropped) &&
+    (!windowClosed || overrideWhenClosed);
 
   const submitUpload = () => {
     if (!source) return;
@@ -1061,7 +1068,7 @@ function RosterPanel() {
   const runPublish = () => {
     if (importId == null || !canPublish) return;
     publish.mutate(
-      { id: importId, data: { confirmDropped } },
+      { id: importId, data: { confirmDropped, ...(windowClosed ? { overrideWhenClosed } : {}) } },
       {
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: getGetStandingsQueryKey() });
@@ -1161,7 +1168,14 @@ function RosterPanel() {
         </section>
       )}
       {pendingReport && (
-        <button data-testid="button-publish-import" onClick={runPublish} disabled={!canPublish || publish.isPending} className="tb-btn tb-btn-primary mt-8 w-full"><Check size={14} /> {publish.isPending ? 'Publishing snapshot' : 'Publish this validated roster to the board'}</button>
+        <div className="mt-8">
+          {windowClosed && (
+            <label className="mb-3 flex items-center gap-2 border px-4 py-3 text-xs" style={{ borderColor: 'var(--gold-700)', color: 'var(--gold-200)' }}>
+              <input data-testid="input-override-when-closed" type="checkbox" checked={overrideWhenClosed} onChange={(event) => setOverrideWhenClosed(event.target.checked)} /> Publish anyway while the competition window is closed (override)
+            </label>
+          )}
+          <button data-testid="button-publish-import" onClick={runPublish} disabled={!canPublish || publish.isPending} className="tb-btn tb-btn-primary w-full"><Check size={14} /> {publish.isPending ? 'Publishing snapshot' : 'Publish this validated roster to the board'}</button>
+        </div>
       )}
       <section className="mt-12 border p-6 sm:p-8" style={{ borderColor: 'var(--hair)', background: 'var(--surface)' }}>
         <div>
@@ -1403,12 +1417,20 @@ function SnapshotsPanel() {
               <span className="h-2 w-2 rounded-full" style={{ background: snapshot.isLive ? 'var(--gold-300)' : 'var(--pearl-faint)' }} />
               <div>
                 <p className="font-display text-xl">{snapshot.label}</p>
-                <p className="mt-1 font-data text-[10px]" style={{ color: 'var(--pearl-faint)' }}>{new Date(snapshot.publishedAt).toLocaleString('en-ZA')} · {snapshot.entryCount} entries</p>
+                <p className="mt-1 font-data text-[10px]" style={{ color: 'var(--pearl-faint)' }}>
+                  {new Date(snapshot.publishedAt).toLocaleString('en-ZA')} · {snapshot.entryCount} entries · by {snapshot.createdBy}
+                  {snapshot.restoredFromSnapshotId != null ? ` ·  revert of ${snapshot.restoredFromSnapshotId}` : ''}
+                </p>
               </div>
             </div>
             {snapshot.isLive
               ? <span className="eyebrow">Live now</span>
-              : <button data-testid={`button-revert-snapshot-${snapshot.id}`} onClick={() => { if (window.confirm(`Revert the public board to ${snapshot.label}?`)) revert.mutate({ id: snapshot.id }, { onSuccess: () => { client.invalidateQueries({ queryKey: getGetStandingsQueryKey() }); client.invalidateQueries({ queryKey: getGetAdminSnapshotsQueryKey() }); } }); }} className="tb-btn tb-btn-ghost self-start"><RotateCcw size={13} /> Revert</button>}
+              : <button data-testid={`button-revert-snapshot-${snapshot.id}`} onClick={() => {
+                const reason = window.prompt(`Why revert the public board to ${snapshot.label}? (required)`);
+                if (reason == null) return;
+                if (reason.trim().length < 12) { window.alert('Please provide a reason of at least 12 characters.'); return; }
+                revert.mutate({ id: snapshot.id, data: { reason: reason.trim() } }, { onSuccess: () => { client.invalidateQueries({ queryKey: getGetStandingsQueryKey() }); client.invalidateQueries({ queryKey: getGetAdminSnapshotsQueryKey() }); } });
+              }} className="tb-btn tb-btn-ghost self-start"><RotateCcw size={13} /> Revert</button>}
           </div>
         ))}
         {!snapshots.length && <div className="p-12 text-center text-sm" style={{ color: 'var(--pearl-faint)' }}>No snapshots have been published.</div>}

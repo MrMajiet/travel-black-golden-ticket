@@ -9,4 +9,6 @@ import type { RosterInput } from './rosterInput';
 
 export type PublishInput = RosterInput & {
   confirmDropped: boolean;
+  /** Required to publish while the competition window is closed. */
+  overrideWhenClosed?: boolean;
 };

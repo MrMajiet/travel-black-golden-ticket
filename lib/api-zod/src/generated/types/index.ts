@@ -34,6 +34,8 @@ export * from './prizeListUpdate';
 export * from './publicEntry';
 export * from './publishInput';
 export * from './publishResult';
+export * from './revertResult';
+export * from './revertSnapshotInput';
 export * from './rosterEntry';
 export * from './rosterInput';
 export * from './settings';

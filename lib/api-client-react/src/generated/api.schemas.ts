@@ -161,9 +161,26 @@ export interface Preview {
 
 export type PublishInput = RosterInput & {
   confirmDropped: boolean;
+  /** Required to publish while the competition window is closed. */
+  overrideWhenClosed?: boolean;
 };
 
 export interface PublishResult {
+  id: number;
+  label: string;
+  publishedAt: string;
+  publicUrl: string;
+}
+
+export interface RevertSnapshotInput {
+  /**
+     * Why this revert is happening. Recorded in the audit log.
+     * @minLength 12
+     */
+  reason: string;
+}
+
+export interface RevertResult {
   id: number;
   label: string;
   publishedAt: string;
@@ -176,6 +193,10 @@ export interface SnapshotSummary {
   publishedAt: string;
   entryCount: number;
   isLive: boolean;
+  importId: number | null;
+  /** When non-null this snapshot is the immutable result of a revert of the referenced snapshot. */
+  restoredFromSnapshotId: number | null;
+  createdBy: string;
 }
 
 export type ImportIssueLevel = typeof ImportIssueLevel[keyof typeof ImportIssueLevel];
@@ -291,5 +312,7 @@ export interface ImportRowUpdate {
 
 export interface ImportPublishInput {
   confirmDropped: boolean;
+  /** Required to publish while the competition window is closed. */
+  overrideWhenClosed?: boolean;
 }
 

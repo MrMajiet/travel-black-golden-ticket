@@ -34,6 +34,8 @@ import type {
   PrizeListUpdate,
   PublishInput,
   PublishResult,
+  RevertResult,
+  RevertSnapshotInput,
   RosterInput,
   Settings,
   SettingsUpdate,
@@ -1270,16 +1272,18 @@ export const getRevertSnapshotUrl = (id: number,) => {
 }
 
 /**
+ * Creates a new immutable snapshot cloned from the selected historical snapshot (it never mutates the original), then makes it live. Requires a reason which is recorded in the audit log.
  * @summary Revert to an earlier snapshot
  */
-export const revertSnapshot = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<PublishResult> => {
+export const revertSnapshot = async (id: number,
+    revertSnapshotInput: RevertSnapshotInput, options?: Parameters<typeof customFetch>[1]): Promise<RevertResult> => {
 
-  return customFetch<PublishResult>(getRevertSnapshotUrl(id),
+  return customFetch<RevertResult>(getRevertSnapshotUrl(id),
   {
     ...options,
-    method: 'POST'
-
-
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(revertSnapshotInput)
   }
 );}
 
@@ -1288,8 +1292,8 @@ export const revertSnapshot = async (id: number, options?: Parameters<typeof cus
 
 
 export const getRevertSnapshotMutationOptions = <TError = ErrorType<ErrorResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revertSnapshot>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof revertSnapshot>>, TError,{id: number}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revertSnapshot>>, TError,{id: number;data: BodyType<RevertSnapshotInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof revertSnapshot>>, TError,{id: number;data: BodyType<RevertSnapshotInput>}, TContext> => {
 
 const mutationKey = ['revertSnapshot'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
@@ -1301,10 +1305,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof revertSnapshot>>, {id: number}> = (props) => {
-          const {id} = props ?? {};
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof revertSnapshot>>, {id: number;data: BodyType<RevertSnapshotInput>}> = (props) => {
+          const {id,data} = props ?? {};
 
-          return  revertSnapshot(id,requestOptions)
+          return  revertSnapshot(id,data,requestOptions)
         }
 
 
@@ -1315,18 +1319,18 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type RevertSnapshotMutationResult = NonNullable<Awaited<ReturnType<typeof revertSnapshot>>>
-
+    export type RevertSnapshotMutationBody = BodyType<RevertSnapshotInput>
     export type RevertSnapshotMutationError = ErrorType<ErrorResponse>
 
     /**
  * @summary Revert to an earlier snapshot
  */
 export const useRevertSnapshot = <TError = ErrorType<ErrorResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revertSnapshot>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revertSnapshot>>, TError,{id: number;data: BodyType<RevertSnapshotInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof revertSnapshot>>,
         TError,
-        {id: number},
+        {id: number;data: BodyType<RevertSnapshotInput>},
         TContext
       > => {
       return useMutation(getRevertSnapshotMutationOptions(options));

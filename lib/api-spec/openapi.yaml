@@ -278,21 +278,34 @@ paths:
       operationId: revertSnapshot
       tags: [admin]
       summary: Revert to an earlier snapshot
+      description: Creates a new immutable snapshot cloned from the selected historical snapshot (it never mutates the original), then makes it live. Requires a reason which is recorded in the audit log.
       parameters:
         - name: id
           in: path
           required: true
           schema:
             type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RevertSnapshotInput"
       responses:
-        "200":
-          description: Reverted snapshot
+        "201":
+          description: Reverted snapshot created
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PublishResult"
+                $ref: "#/components/schemas/RevertResult"
         "404":
           description: Snapshot not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "400":
+          description: Missing or too-short reason, or the target snapshot is already live
           content:
             application/json:
               schema:
@@ -773,8 +786,32 @@ components:
           properties:
             confirmDropped:
               type: boolean
+            overrideWhenClosed:
+              type: boolean
+              description: Required to publish while the competition window is closed.
           required: [confirmDropped]
     PublishResult:
+      type: object
+      properties:
+        id:
+          type: number
+        label:
+          type: string
+        publishedAt:
+          type: string
+          format: date-time
+        publicUrl:
+          type: string
+      required: [id, label, publishedAt, publicUrl]
+    RevertSnapshotInput:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 12
+          description: Why this revert is happening. Recorded in the audit log.
+      required: [reason]
+    RevertResult:
       type: object
       properties:
         id:
@@ -801,7 +838,16 @@ components:
           type: number
         isLive:
           type: boolean
-      required: [id, label, publishedAt, entryCount, isLive]
+        importId:
+          type: number
+          nullable: true
+        restoredFromSnapshotId:
+          type: number
+          nullable: true
+          description: When non-null this snapshot is the immutable result of a revert of the referenced snapshot.
+        createdBy:
+          type: string
+      required: [id, label, publishedAt, entryCount, isLive, importId, restoredFromSnapshotId, createdBy]
     ImportIssue:
       type: object
       properties:
@@ -1029,5 +1075,8 @@ components:
       properties:
         confirmDropped:
           type: boolean
+        overrideWhenClosed:
+          type: boolean
+          description: Required to publish while the competition window is closed.
       required: [confirmDropped]
 

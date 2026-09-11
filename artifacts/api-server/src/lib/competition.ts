@@ -50,6 +50,22 @@ export async function ensureSettings(): Promise<void> {
   await db.insert(settingsTable).values({ id: 1, ...DEFAULT_SETTINGS });
 }
 
+// Returns a message when publishing is not permitted, or null when the
+// competition window is open. Callers must only proceed when the result is
+// null OR the caller supplied an explicit close-window override.
+export function competitionWindowMessage(settings: Settings): string | null {
+  const now = Date.now();
+  const opens = settings.opensAt.getTime();
+  const closes = settings.closesAt.getTime();
+  if (closes < now) {
+    return "The competition has closed. Publishing is disabled unless you override it.";
+  }
+  if (opens > now) {
+    return "The competition has not opened yet. Publishing is disabled unless you override it.";
+  }
+  return null;
+}
+
 export async function getLiveSnapshot(): Promise<{ snapshot: typeof snapshotsTable.$inferSelect | undefined; entries: Entry[] }> {
   const [snapshot] = await db.select().from(snapshotsTable).where(eq(snapshotsTable.isLive, true));
   if (!snapshot) {
