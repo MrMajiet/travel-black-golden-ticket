@@ -178,3 +178,118 @@ export interface SnapshotSummary {
   isLive: boolean;
 }
 
+export type ImportIssueLevel = typeof ImportIssueLevel[keyof typeof ImportIssueLevel];
+
+
+export const ImportIssueLevel = {
+  error: 'error',
+  warning: 'warning',
+} as const;
+
+export interface ImportIssue {
+  code: string;
+  message: string;
+  level?: ImportIssueLevel;
+}
+
+export type ImportRowReportStatus = typeof ImportRowReportStatus[keyof typeof ImportRowReportStatus];
+
+
+export const ImportRowReportStatus = {
+  valid: 'valid',
+  error: 'error',
+  rejected: 'rejected',
+} as const;
+
+export type ImportRowReportCorrectedFrom = {
+  consultant?: string;
+  company?: string;
+  value?: number;
+};
+
+export interface ImportRowReport {
+  id: number;
+  rowNumber: number;
+  /** @nullable */
+  consultant: string | null;
+  /** @nullable */
+  company: string | null;
+  /** @nullable */
+  value: number | null;
+  status: ImportRowReportStatus;
+  errors: ImportIssue[];
+  warnings: ImportIssue[];
+  isNew: boolean;
+  movement: number;
+  /** @nullable */
+  position: number | null;
+  correctedFrom: ImportRowReportCorrectedFrom;
+}
+
+export interface ImportInfo {
+  id: number;
+  /** @nullable */
+  sourceFilename: string | null;
+  /** @nullable */
+  reportingPeriod: string | null;
+  status: string;
+  rowCount: number;
+  errorCount: number;
+  importedAt: string;
+  /** @nullable */
+  publishedSnapshotId: number | null;
+}
+
+export interface ImportReportSummary {
+  total: number;
+  valid: number;
+  error: number;
+  rejected: number;
+  newCount: number;
+  droppedCount: number;
+  changedCount: number;
+  publishable: boolean;
+}
+
+export interface ImportReport {
+  importInfo: ImportInfo;
+  reportIssues: ImportIssue[];
+  summary: ImportReportSummary;
+  dropped: string[];
+  rows: ImportRowReport[];
+}
+
+export interface ImportSummary {
+  id: number;
+  /** @nullable */
+  sourceFilename: string | null;
+  /** @nullable */
+  reportingPeriod: string | null;
+  status: string;
+  rowCount: number;
+  errorCount: number;
+  validCount: number;
+  rejectedCount: number;
+  importedAt: string;
+  /** @nullable */
+  publishedSnapshotId: number | null;
+  /** @nullable */
+  publishedLabel: string | null;
+}
+
+export interface ImportCreateBody {
+  file: Blob;
+  reportingPeriod?: string;
+}
+
+export interface ImportRowUpdate {
+  consultant?: string;
+  company?: string;
+  value?: number;
+  rejected?: boolean;
+}
+
+export interface ImportPublishInput {
+  confirmDropped: boolean;
+}
+

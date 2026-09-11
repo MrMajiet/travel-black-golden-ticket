@@ -23,6 +23,11 @@ import type {
   AdminSession,
   ErrorResponse,
   HealthStatus,
+  ImportCreateBody,
+  ImportPublishInput,
+  ImportReport,
+  ImportRowUpdate,
+  ImportSummary,
   LoginInput,
   Preview,
   Prize,
@@ -1325,5 +1330,382 @@ export const useRevertSnapshot = <TError = ErrorType<ErrorResponse>,
         TContext
       > => {
       return useMutation(getRevertSnapshotMutationOptions(options));
+    }
+
+export const getCreateImportUrl = () => {
+
+
+
+
+  return `/api/admin/imports`
+}
+
+/**
+ * Parses the file with quote-aware CSV handling, validates every row, shows differences from the live snapshot and persists the import plus its rows for the publish workflow.
+ * @summary Upload a roster CSV, validate it server-side and store it for review
+ */
+export const createImport = async (importCreateBody: ImportCreateBody, options?: Parameters<typeof customFetch>[1]): Promise<ImportReport> => {
+    const formData = new FormData();
+formData.append(`file`, importCreateBody.file);
+if(importCreateBody.reportingPeriod !== undefined) {
+ formData.append(`reportingPeriod`, importCreateBody.reportingPeriod);
+ }
+
+  return customFetch<ImportReport>(getCreateImportUrl(),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+);}
+
+
+
+
+
+export const getCreateImportMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createImport>>, TError,{data: BodyType<ImportCreateBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createImport>>, TError,{data: BodyType<ImportCreateBody>}, TContext> => {
+
+const mutationKey = ['createImport'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createImport>>, {data: BodyType<ImportCreateBody>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createImport(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateImportMutationResult = NonNullable<Awaited<ReturnType<typeof createImport>>>
+    export type CreateImportMutationBody = BodyType<ImportCreateBody>
+    export type CreateImportMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Upload a roster CSV, validate it server-side and store it for review
+ */
+export const useCreateImport = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createImport>>, TError,{data: BodyType<ImportCreateBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createImport>>,
+        TError,
+        {data: BodyType<ImportCreateBody>},
+        TContext
+      > => {
+      return useMutation(getCreateImportMutationOptions(options));
+    }
+
+export const getGetAdminImportsUrl = () => {
+
+
+
+
+  return `/api/admin/imports`
+}
+
+/**
+ * @summary List import history
+ */
+export const getAdminImports = async ( options?: Parameters<typeof customFetch>[1]): Promise<ImportSummary[]> => {
+
+  return customFetch<ImportSummary[]>(getGetAdminImportsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminImportsQueryKey = () => {
+    return [
+    `/api/admin/imports`
+    ] as const;
+    }
+
+
+export const getGetAdminImportsQueryOptions = <TData = Awaited<ReturnType<typeof getAdminImports>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminImports>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminImportsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminImports>>> = ({ signal }) => getAdminImports({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminImports>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAdminImportsQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminImports>>>
+export type GetAdminImportsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List import history
+ */
+
+export function useGetAdminImports<TData = Awaited<ReturnType<typeof getAdminImports>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminImports>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAdminImportsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetImportReportUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/imports/${id}`
+}
+
+/**
+ * @summary Get the full validation report for an import
+ */
+export const getImportReport = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<ImportReport> => {
+
+  return customFetch<ImportReport>(getGetImportReportUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetImportReportQueryKey = (id: number,) => {
+    return [
+    `/api/admin/imports/${id}`
+    ] as const;
+    }
+
+
+export const getGetImportReportQueryOptions = <TData = Awaited<ReturnType<typeof getImportReport>>, TError = ErrorType<ErrorResponse>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getImportReport>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetImportReportQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getImportReport>>> = ({ signal }) => getImportReport(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getImportReport>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetImportReportQueryResult = NonNullable<Awaited<ReturnType<typeof getImportReport>>>
+export type GetImportReportQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary Get the full validation report for an import
+ */
+
+export function useGetImportReport<TData = Awaited<ReturnType<typeof getImportReport>>, TError = ErrorType<ErrorResponse>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getImportReport>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetImportReportQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateImportRowUrl = (id: number,
+    rowId: number,) => {
+
+
+
+
+  return `/api/admin/imports/${id}/rows/${rowId}`
+}
+
+/**
+ * @summary Correct or reject a single imported row
+ */
+export const updateImportRow = async (id: number,
+    rowId: number,
+    importRowUpdate: ImportRowUpdate, options?: Parameters<typeof customFetch>[1]): Promise<ImportReport> => {
+
+  return customFetch<ImportReport>(getUpdateImportRowUrl(id,rowId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(importRowUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateImportRowMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateImportRow>>, TError,{id: number;rowId: number;data: BodyType<ImportRowUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateImportRow>>, TError,{id: number;rowId: number;data: BodyType<ImportRowUpdate>}, TContext> => {
+
+const mutationKey = ['updateImportRow'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateImportRow>>, {id: number;rowId: number;data: BodyType<ImportRowUpdate>}> = (props) => {
+          const {id,rowId,data} = props ?? {};
+
+          return  updateImportRow(id,rowId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateImportRowMutationResult = NonNullable<Awaited<ReturnType<typeof updateImportRow>>>
+    export type UpdateImportRowMutationBody = BodyType<ImportRowUpdate>
+    export type UpdateImportRowMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Correct or reject a single imported row
+ */
+export const useUpdateImportRow = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateImportRow>>, TError,{id: number;rowId: number;data: BodyType<ImportRowUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateImportRow>>,
+        TError,
+        {id: number;rowId: number;data: BodyType<ImportRowUpdate>},
+        TContext
+      > => {
+      return useMutation(getUpdateImportRowMutationOptions(options));
+    }
+
+export const getPublishImportUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/imports/${id}/publish`
+}
+
+/**
+ * @summary Publish an import once validation passes and drops are confirmed
+ */
+export const publishImport = async (id: number,
+    importPublishInput: ImportPublishInput, options?: Parameters<typeof customFetch>[1]): Promise<PublishResult> => {
+
+  return customFetch<PublishResult>(getPublishImportUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(importPublishInput)
+  }
+);}
+
+
+
+
+
+export const getPublishImportMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publishImport>>, TError,{id: number;data: BodyType<ImportPublishInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof publishImport>>, TError,{id: number;data: BodyType<ImportPublishInput>}, TContext> => {
+
+const mutationKey = ['publishImport'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof publishImport>>, {id: number;data: BodyType<ImportPublishInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  publishImport(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PublishImportMutationResult = NonNullable<Awaited<ReturnType<typeof publishImport>>>
+    export type PublishImportMutationBody = BodyType<ImportPublishInput>
+    export type PublishImportMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Publish an import once validation passes and drops are confirmed
+ */
+export const usePublishImport = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publishImport>>, TError,{id: number;data: BodyType<ImportPublishInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof publishImport>>,
+        TError,
+        {id: number;data: BodyType<ImportPublishInput>},
+        TContext
+      > => {
+      return useMutation(getPublishImportMutationOptions(options));
     }
 

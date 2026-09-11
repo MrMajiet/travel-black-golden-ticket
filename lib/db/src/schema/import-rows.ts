@@ -1,5 +1,5 @@
 import { createInsertSchema } from "drizzle-zod";
-import { integer, numeric, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, integer, jsonb, numeric, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 import { z } from "zod/v4";
 import { agenciesTable } from "./agencies";
 import { consultantsTable } from "./consultants";
@@ -12,10 +12,15 @@ export const importRowsTable = pgTable("import_rows", {
     .references(() => importsTable.id, { onDelete: "cascade" }),
   consultantId: integer("consultant_id").references(() => consultantsTable.id),
   agencyId: integer("agency_id").references(() => agenciesTable.id),
-  value: numeric("value", { precision: 14, scale: 2 }).notNull(),
+  consultant: text("consultant"),
+  company: text("company"),
+  value: numeric("value", { precision: 14, scale: 2 }),
   sourceRowNumber: integer("source_row_number").notNull(),
   validationStatus: text("validation_status").notNull().default("valid"),
   validationError: text("validation_error"),
+  issues: jsonb("issues").$type<unknown>().notNull().default([]),
+  correctedFrom: jsonb("corrected_from").$type<unknown>(),
+  rejected: boolean("rejected").notNull().default(false),
   sourceReference: text("source_reference"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

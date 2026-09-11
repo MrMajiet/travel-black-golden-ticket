@@ -1,36 +1,44 @@
 import { type CSSProperties, type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import {
+  getGetAdminImportsQueryKey,
   getGetAdminPrizesQueryKey,
   getGetAdminSessionQueryKey,
   getGetAdminSettingsQueryKey,
   getGetAdminSnapshotsQueryKey,
   getGetAdminTermsQueryKey,
+  getGetImportReportQueryKey,
   getGetPrizesQueryKey,
   getGetStandingsQueryKey,
   getGetTermsQueryKey,
   useAdminLogin,
   useAdminLogout,
+  useCreateImport,
+  useGetAdminImports,
   useGetAdminPrizes,
   useGetAdminSession,
   useGetAdminSettings,
   useGetAdminSnapshots,
   useGetAdminTerms,
+  useGetImportReport,
   useGetPrizes,
   useGetStandings,
   useGetTerms,
-  usePreviewStandings,
-  usePublishStandings,
+  usePublishImport,
   useRevertSnapshot,
   useUpdateAdminPrizes,
   useUpdateAdminSettings,
   useUpdateAdminTerms,
+  useUpdateImportRow,
+  type ImportReport,
+  type ImportRowReport,
+  type ImportRowUpdate,
   type Pack,
   type Prize,
   type Settings,
   type Standings,
 } from '@workspace/api-client-react';
-import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronUp, CircleAlert, Eye, FileText, KeyRound, LockKeyhole, LogOut, Minus, RotateCcw, Save, Settings2, Trophy, Upload, UsersRound } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronUp, CircleAlert, FileText, KeyRound, LockKeyhole, LogOut, Minus, RotateCcw, Save, Settings2, Trophy, Upload, UsersRound } from 'lucide-react';
 import { ErrorBoundary } from '@/components/error-boundary';
 import NotFound from '@/pages/not-found';
 import { Link, Route, Switch, Router as WouterRouter, useLocation } from 'wouter';
@@ -953,88 +961,283 @@ function Notice({ children, error = false }: { children: ReactNode; error?: bool
 }
 
 function RosterPanel() {
-  const preview = usePreviewStandings();
-  const publish = usePublishStandings();
   const queryClient = useQueryClient();
+  const upload = useCreateImport();
+  const patchRow = useUpdateImportRow();
+  const publish = usePublishImport();
+  const imports = useGetAdminImports({ query: { queryKey: getGetAdminImportsQueryKey() } });
   const [label, setLabel] = useState('');
   const [raw, setRaw] = useState('');
+  const [picked, setPicked] = useState<File | null>(null);
+  const [report, setReport] = useState<ImportReport | null>(null);
+  const [fileName, setFileName] = useState<string | null>(null);
   const [confirmDropped, setConfirmDropped] = useState(false);
-  const loadFile = (file: File | undefined) => {
-    if (!file) return;
-    void file.text().then(setRaw);
+  const [drafts, setDrafts] = useState<Record<number, RowDraft>>({});
+  const [openImportId, setOpenImportId] = useState<number | null>(null);
+  const resumed = useResumeReport(openImportId);
+
+  useEffect(() => {
+    if (!resumed.data) return;
+    setReport(resumed.data);
+    setFileName(resumed.data.importInfo.sourceFilename);
+    setLabel(resumed.data.importInfo.reportingPeriod ?? '');
+    setConfirmDropped(false);
+    setDrafts({});
+    setOpenImportId(null);
+  }, [resumed.data]);
+
+  const source = picked ?? (raw.trim().length > 0 ? new File([raw], 'paste.csv', { type: 'text/csv' }) : null);
+  const importId = report?.importInfo.id ?? null;
+  const needsDropConfirm = (report?.dropped.length ?? 0) > 0;
+  const canPublish =
+    report != null &&
+    report.importInfo.status === 'pending_review' &&
+    report.summary.publishable &&
+    (!needsDropConfirm || confirmDropped);
+
+  const submitUpload = () => {
+    if (!source) return;
+    upload.mutate(
+      { data: { file: source, reportingPeriod: label } },
+      {
+        onSuccess: (data) => {
+          setReport(data);
+          setFileName(source.name);
+          setConfirmDropped(false);
+          setDrafts({});
+          queryClient.invalidateQueries({ queryKey: getGetAdminImportsQueryKey() });
+        },
+      },
+    );
   };
-  const parse = () => raw.trim().split('\n').slice(1).filter((line) => line.trim().length > 0).map((line) => {
-    const [consultant, company, value] = line.split(',').map((part) => part.trim());
-    return { consultant, company, value: Number(value.replace(/[^0-9.]/g, '')) };
-  }).filter((row) => row.consultant.length > 0 && row.company.length > 0 && Number.isFinite(row.value));
-  const rows = parse();
-  const hasRoster = rows.length > 0;
-  const runPreview = () => preview.mutate({ data: { label, entries: rows } });
-  const runPublish = () => publish.mutate({ data: { label, entries: rows, confirmDropped } }, { onSuccess: () => { queryClient.invalidateQueries({ queryKey: getGetStandingsQueryKey() }); queryClient.invalidateQueries({ queryKey: getGetAdminSnapshotsQueryKey() }); } });
+
+  const saveRow = (row: ImportRowReport) => {
+    const draft = drafts[row.id] ?? defaultDraft(row);
+    const body: ImportRowUpdate = {};
+    if (draft.consultant !== row.consultant) body.consultant = draft.consultant.trim();
+    if (draft.company !== row.company) body.company = draft.company.trim();
+    if (draft.value !== String(row.value ?? '')) {
+      const numeric = Number(draft.value.replace(/[^\d.,-]/g, '').replace(/,/g, ''));
+      if (Number.isFinite(numeric)) body.value = numeric;
+    }
+    if (Object.keys(body).length === 0) return;
+    patchRow.mutate(
+      { id: importId as number, rowId: row.id, data: body },
+      { onSuccess: (data) => { setReport(data); setDrafts((prev) => { const next = { ...prev }; delete next[row.id]; return next; }); } },
+    );
+  };
+
+  const toggleRejected = (row: ImportRowReport, rejected: boolean) => {
+    if (importId == null) return;
+    patchRow.mutate(
+      { id: importId, rowId: row.id, data: { rejected } },
+      { onSuccess: (data) => { setReport(data); setDrafts((prev) => { const next = { ...prev }; delete next[row.id]; return next; }); } },
+    );
+  };
+
+  const runPublish = () => {
+    if (importId == null || !canPublish) return;
+    publish.mutate(
+      { id: importId, data: { confirmDropped } },
+      {
+        onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: getGetStandingsQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getGetAdminSnapshotsQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getGetAdminImportsQueryKey() });
+          setReport(null);
+          setDrafts({});
+        },
+      },
+    );
+  };
+
+  const pendingReport = report;
   return (
-    <div className="max-w-5xl">
+    <div className="max-w-7xl">
       <Notice>Booking values are restricted to this private preview and are never sent to the public board.</Notice>
       <div className="grid gap-8 xl:grid-cols-[1fr_1fr]">
         <section className="border border-line-soft bg-card p-6">
           <div className="flex items-center justify-between">
             <div>
-              <p className="eyebrow text-[var(--gold-500)]">1 / Prepare</p>
-              <h2 className="font-display mt-2 text-2xl">Upload roster</h2>
+              <p className="eyebrow text-[var(--gold-500)]">1 / Import</p>
+              <h2 className="font-display mt-2 text-2xl">Upload roster CSV</h2>
             </div>
             <Upload size={18} className="text-[var(--gold-600)]" />
           </div>
           <label className="mt-8 block">
-            <span className="eyebrow ink-dim">Snapshot label</span>
-            <input data-testid="input-snapshot-label" value={label} onChange={(event) => setLabel(event.target.value)} placeholder="e.g. April 2026 standings" className="focus-ring mt-2 w-full border border-line bg-page px-3 py-3 text-sm outline-none" />
+            <span className="eyebrow ink-dim">Reporting period</span>
+            <input data-testid="input-reporting-period" value={label} onChange={(event) => setLabel(event.target.value)} placeholder="e.g. September 2026" className="focus-ring mt-2 w-full border border-line bg-page px-3 py-3 text-sm outline-none" />
           </label>
           <label className="mt-5 flex cursor-pointer items-center gap-3 border border-dashed border-[var(--gold-600)]/50 bg-page px-4 py-4 text-xs text-[var(--gold-300)] hover:bg-card-solid">
-            <Upload size={15} /><span>Choose a CSV file</span>
-            <input data-testid="input-roster-file" type="file" accept=".csv,text/csv" className="sr-only" onChange={(event) => loadFile(event.target.files?.[0])} />
+            <Upload size={15} /><span>{picked ? picked.name : 'Choose a CSV file'}</span>
+            <input data-testid="input-import-file" type="file" accept=".csv,text/csv" className="sr-only" onChange={(event) => setPicked(event.target.files?.[0] ?? null)} />
           </label>
           <label className="mt-5 block">
-            <span className="eyebrow ink-dim">CSV roster</span>
-            <textarea data-testid="input-roster-csv" value={raw} onChange={(event) => setRaw(event.target.value)} rows={9} placeholder={'Consultant, Company, Booking value\nPaste the monthly roster here, one consultant per line. The first line is the header.'} className="focus-ring mt-2 w-full resize-y border border-line bg-page px-3 py-3 font-data text-xs leading-relaxed outline-none" />
+            <span className="eyebrow ink-dim">Or paste the roster</span>
+            <textarea data-testid="textarea-roster-csv" value={raw} onChange={(event) => setRaw(event.target.value)} rows={7} placeholder={'Consultant, Company, Booking value\n"Vanessa, Cape Town, 1st", "Travel Co", 420000\nOne consultant per line. Quoted values with commas are supported.'} className="focus-ring mt-2 w-full resize-y border border-line bg-page px-3 py-3 font-data text-xs leading-relaxed outline-none" />
           </label>
-          <button data-testid="button-preview-roster" onClick={runPreview} disabled={preview.isPending || !hasRoster} className="focus-ring mt-5 flex items-center gap-2 border border-[var(--gold-600)] px-4 py-3 font-data text-[10px] uppercase tracking-[.14em] text-[var(--gold-300)] hover:bg-[var(--cognac-700)] disabled:opacity-50"><Eye size={14} /> {preview.isPending ? 'Building preview' : 'Preview changes'}</button>
+          <button data-testid="button-validate-roster" onClick={submitUpload} disabled={upload.isPending || !source} className="focus-ring mt-5 flex items-center gap-2 border border-[var(--gold-600)] px-4 py-3 font-data text-[10px] uppercase tracking-[.14em] text-[var(--gold-300)] hover:bg-[var(--cognac-700)] disabled:opacity-50"><Upload size={14} /> {upload.isPending ? 'Validating on server' : 'Validate & upload'}</button>
         </section>
         <section className="border border-line-soft bg-card p-6">
           <div>
             <p className="eyebrow text-[var(--gold-500)]">2 / Review</p>
-            <h2 className="font-display mt-2 text-2xl">Before it goes live</h2>
+            <h2 className="font-display mt-2 text-2xl">Validation report</h2>
           </div>
-          {preview.data ? (
+          {pendingReport ? (
             <>
-              <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                {[['Entries', preview.data.summary.consultantCount], ['New', preview.data.summary.newCount], ['Changed', preview.data.summary.changedCount], ['Dropped', preview.data.summary.droppedCount]].map(([name, value]) => (
+              <div className="mt-5 flex flex-wrap items-center gap-2 text-xs">
+                <span className="border border-line-soft px-2 py-1 font-data ink-dim">{fileName ?? `Import #${pendingReport.importInfo.id}`}</span>
+                <StatusChip status={pendingReport.importInfo.status} />
+              </div>
+              {pendingReport.reportIssues.map((issue, index) => (
+                <div key={`${issue.code}-${index}`} className={`mt-3 flex items-start gap-2 border px-3 py-2 text-[11px] ${issue.level === 'error' ? 'border-[var(--cognac-500)] text-[var(--gold-400)]' : 'border-[var(--pearl-600)] text-[var(--gold-300)]'}`}>
+                  <CircleAlert size={12} className="mt-0.5 shrink-0" /><span>{issue.message}</span>
+                </div>
+              ))}
+              <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {[['Total', pendingReport.summary.total], ['Valid', pendingReport.summary.valid], ['Errors', pendingReport.summary.error], ['New', pendingReport.summary.newCount], ['Changed', pendingReport.summary.changedCount], ['Dropped', pendingReport.summary.droppedCount]].map(([name, value]) => (
                   <div className="border border-line-soft bg-page p-3" key={name as string}>
                     <p className="eyebrow ink-dim">{name}</p>
                     <p className="mt-2 font-display text-2xl text-[var(--gold-500)]">{value}</p>
                   </div>
                 ))}
               </div>
-              <div className="mt-6 max-h-64 overflow-auto border-y border-line-soft">
-                {preview.data.entries.map((entry) => (
-                  <div className="flex items-center justify-between border-b border-line-soft py-3 text-xs" key={`${entry.position}-${entry.consultant}`}>
-                    <span><b className="mr-3 font-data text-[var(--gold-600)]">{String(entry.position).padStart(2, '0')}</b>{entry.consultant}<span className="ml-2 ink-dim">{entry.company}</span></span>
-                    <span className="font-data ink-grey">R {entry.value.toLocaleString('en-ZA')}</span>
-                  </div>
-                ))}
-              </div>
-              {preview.data.dropped.length > 0 && (
-                <label className="mt-5 flex gap-2 text-xs text-[var(--gold-400)]">
-                  <input data-testid="input-confirm-dropped" type="checkbox" checked={confirmDropped} onChange={(event) => setConfirmDropped(event.target.checked)} /> I confirm the dropped consultants are intentional
-                </label>
+              {pendingReport.dropped.length > 0 && (
+                <div className="mt-5 border border-[var(--cognac-500)]/50 p-4 text-xs">
+                  <p className="eyebrow text-[var(--gold-400)]">Leaving the board</p>
+                  <p className="mt-2 leading-relaxed ink-grey">These consultants are on the live board now but are missing from this upload:</p>
+                  <p className="mt-2 font-data text-[var(--gold-400)]">{pendingReport.dropped.join(', ')}</p>
+                  <label className="mt-4 flex gap-2 text-[var(--gold-400)]">
+                    <input data-testid="input-confirm-dropped" type="checkbox" checked={confirmDropped} onChange={(event) => setConfirmDropped(event.target.checked)} /> I confirm the dropped consultants are intentional
+                  </label>
+                </div>
               )}
-              <button data-testid="button-publish-roster" onClick={runPublish} disabled={publish.isPending || !hasRoster || !label.trim() || (preview.data.dropped.length > 0 && !confirmDropped)} className="focus-ring mt-6 flex w-full items-center justify-center gap-2 bg-gold py-3 font-data text-[10px] uppercase tracking-[.15em] text-[var(--onyx-900)] hover:bg-[var(--gold-400)] disabled:opacity-40"><Check size={14} /> {publish.isPending ? 'Publishing snapshot' : 'Publish to the board'}</button>
             </>
           ) : (
             <div className="mt-8 border border-dashed border-line-soft p-10 text-center">
               <UsersRound size={20} className="mx-auto ink-dim" />
-              <p className="mt-4 text-sm ink-grey">Preview a roster to see the proposed board here.</p>
+              <p className="mt-4 text-sm ink-grey">No import yet. Validate a roster above to see the server-side report here.</p>
             </div>
           )}
         </section>
       </div>
+      {pendingReport && (
+        <section className="mt-8 border border-line-soft bg-card p-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="eyebrow text-[var(--gold-500)]">3 / Rows</p>
+              <h2 className="font-display mt-2 text-2xl">Review every row</h2>
+            </div>
+            <p className="max-w-md text-right text-[11px] leading-relaxed ink-dim">Fix values on error rows or exclude a row with the toggle. The server re-validates each correction.</p>
+          </div>
+          <div className="mt-6 max-h-[34rem] overflow-auto border-y border-line-soft">
+            {pendingReport.rows.map((row) => <RowRow key={row.id} row={row} draft={drafts[row.id]} setDraft={(draft) => setDrafts((prev) => ({ ...prev, [row.id]: draft }))} onSave={() => saveRow(row)} onReject={(rejected) => toggleRejected(row, rejected)} busy={patchRow.isPending} />)}
+            {pendingReport.rows.length === 0 && <div className="p-10 text-center text-sm ink-dim">No data rows were found in the file.</div>}
+          </div>
+        </section>
+      )}
+      {pendingReport && (
+        <button data-testid="button-publish-import" onClick={runPublish} disabled={!canPublish || publish.isPending} className="focus-ring mt-8 flex w-full items-center justify-center gap-2 bg-gold py-4 font-data text-[10px] uppercase tracking-[.15em] text-[var(--onyx-900)] hover:bg-[var(--gold-400)] disabled:opacity-40"><Check size={14} /> {publish.isPending ? 'Publishing snapshot' : 'Publish this validated roster to the board'}</button>
+      )}
+      <section className="mt-12 border border-line-soft bg-card p-6">
+        <div>
+          <p className="eyebrow text-[var(--gold-500)]">Import history</p>
+          <p className="mt-3 text-sm ink-grey">Every file, its validation report and the published snapshot are kept for audit.</p>
+        </div>
+        {imports.data && imports.data.length > 0 ? (
+          <div className="mt-5 border-y border-line-soft">
+            {imports.data.map((item) => (
+              <div className="flex flex-col gap-3 border-b border-line-soft py-4 sm:flex-row sm:items-center sm:justify-between" key={item.id}>
+                <div className="flex items-center gap-4">
+                  <div>
+                    <p className="text-sm text-[var(--gold-300)]">{item.reportingPeriod ?? `Import ${item.id}`}</p>
+                    <p className="mt-1 font-data text-[10px] ink-dim">{item.sourceFilename ?? item.id} · {new Date(item.importedAt).toLocaleString('en-ZA')} · {item.validCount} valid / {item.errorCount} errors / {item.rejectedCount} excluded</p>
+                    {item.publishedLabel && <p className="mt-1 font-data text-[10px] text-[var(--gold-500)]">Published as {item.publishedLabel}</p>}
+                  </div>
+                </div>
+                <div className="flex items-center gap-3">
+                  <StatusChip status={item.status} />
+                  <button data-testid={`button-open-import-${item.id}`} onClick={() => setOpenImportId(item.id)} disabled={item.status === 'published' || item.status === 'pending_review'} className="focus-ring flex items-center gap-2 self-start border border-line-soft px-3 py-2 font-data text-[10px] uppercase tracking-[.12em] ink-grey hover:border-[var(--gold-500)] hover:text-[var(--gold-400)]"><RotateCcw size={13} /> Open</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="mt-5 border border-dashed border-line-soft p-12 text-center text-sm ink-dim">No imports have been uploaded yet.</div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+type RowDraft = { consultant: string; company: string; value: string };
+
+function defaultDraft(row: ImportRowReport): RowDraft {
+  return { consultant: row.consultant ?? '', company: row.company ?? '', value: row.value != null ? String(row.value) : '' };
+}
+
+function StatusChip({ status }: { status: string }) {
+  const tone = status === 'published' ? 'bg-[var(--gold-500)]' : status === 'pending_review' ? 'bg-[var(--pearl-600)]' : 'bg-[var(--pearl-700)]';
+  return (
+    <span className={`px-2 py-1 font-data text-[9px] uppercase tracking-[.12em] text-[var(--onyx-900)] ${tone}`}>{status}</span>
+  );
+}
+
+function useResumeReport(openImportId: number | null) {
+  return useGetImportReport(openImportId ?? 0, {
+    query: { enabled: openImportId != null, queryKey: getGetImportReportQueryKey(openImportId ?? 0) },
+  });
+}
+
+function RowRow({ row, draft, setDraft, onSave, onReject, busy }: {
+  row: ImportRowReport;
+  draft: RowDraft | undefined;
+  setDraft: (draft: RowDraft) => void;
+  onSave: () => void;
+  onReject: (rejected: boolean) => void;
+  busy: boolean;
+}) {
+  const editing = row.errors.length > 0 || row.status === 'error';
+  const excluded = row.status === 'rejected';
+  const value = draft?.value ?? defaultDraft(row).value;
+  const movementLabel = row.movement > 0 ? `+${row.movement}` : String(row.movement);
+  return (
+    <div className="border-b border-line-soft py-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <span className="w-12 shrink-0 font-data text-xs text-[var(--gold-600)]">{String(row.rowNumber).padStart(2, '0')}</span>
+        {editing ? (
+          <>
+            <input data-testid={`input-row-consultant-${row.id}`} value={draft?.consultant ?? row.consultant ?? ''} onChange={(event) => setDraft({ consultant: event.target.value, company: draft?.company ?? row.company ?? '', value })} className="focus-ring w-full min-w-0 flex-none basis-1/4 border border-line bg-page px-2 py-2 font-data text-xs outline-none" placeholder="Consultant" />
+            <input data-testid={`input-row-company-${row.id}`} value={draft?.company ?? row.company ?? ''} onChange={(event) => setDraft({ consultant: draft?.consultant ?? row.consultant ?? '', company: event.target.value, value })} className="focus-ring w-full min-w-0 flex-none basis-1/4 border border-line bg-page px-2 py-2 font-data text-xs outline-none" placeholder="Company" />
+            <input data-testid={`input-row-value-${row.id}`} value={value} onChange={(event) => setDraft({ consultant: draft?.consultant ?? row.consultant ?? '', company: draft?.company ?? row.company ?? '', value: event.target.value })} className="focus-ring w-full min-w-0 flex-none basis-1/5 border border-line bg-page px-2 py-2 font-data text-xs outline-none" placeholder="Value" />
+            <button data-testid={`button-save-row-${row.id}`} onClick={onSave} disabled={busy} className="focus-ring shrink-0 border border-[var(--gold-600)] px-3 py-2 font-data text-[9px] uppercase tracking-[.12em] text-[var(--gold-300)] hover:bg-[var(--cognac-700)] disabled:opacity-40"><Save size={12} className="mr-1 inline" /> Save</button>
+          </>
+        ) : (
+          <>
+            <span className={`min-w-0 flex-none text-sm ${excluded ? 'text-[var(--pearl-600)] line-through' : 'ink-pearl'}`}>{row.consultant}</span>
+            <span className="min-w-0 flex-none basis-1/4 truncate text-xs ink-dim">{row.company}</span>
+            <span className="min-w-0 flex-none basis-1/5 font-data text-xs ink-grey">R {row.value != null ? row.value.toLocaleString('en-ZA') : '–'}</span>
+            {!excluded && (
+              <span className={`hidden flex-none font-data text-[10px] ${row.movement > 0 ? 'text-[var(--gold-400)]' : row.movement < 0 ? 'text-[var(--cognac-300)]' : 'ink-dim'} sm:inline`}>
+                {row.position != null ? <>#{row.position} · </> : null}{row.isNew ? 'new' : movementLabel === '0' ? 'no move' : `${movementLabel} ▲`}
+              </span>
+            )}
+          </>
+        )}
+        <span className="ml-auto flex shrink-0 items-center gap-3">
+          {excluded ? (
+            <button data-testid={`button-restore-row-${row.id}`} onClick={() => onReject(false)} disabled={busy} className="focus-ring border border-line-soft px-3 py-2 font-data text-[9px] uppercase tracking-[.12em] ink-grey hover:border-[var(--gold-500)] hover:text-[var(--gold-400)]">Restore</button>
+          ) : (
+            <button data-testid={`button-reject-row-${row.id}`} onClick={() => onReject(true)} disabled={busy} className="focus-ring border border-line-soft px-3 py-2 font-data text-[9px] uppercase tracking-[.12em] ink-grey hover:border-[var(--cognac-500)] hover:text-[var(--gold-400)]">Exclude</button>
+          )}
+        </span>
+      </div>
+      {(row.errors.length > 0 || row.warnings.length > 0) && (
+        <div className="mt-2 space-y-1 pl-12">
+          {row.errors.map((issue) => <p key={issue.code} className="text-[11px] text-[var(--gold-400)]"><CircleAlert size={11} className="mr-1 inline" />{issue.message}</p>)}
+          {row.warnings.map((issue) => <p key={issue.code} className="text-[11px] ink-dim">{issue.message}</p>)}
+        </div>
+      )}
     </div>
   );
 }

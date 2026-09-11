@@ -310,3 +310,252 @@ export const RevertSnapshotResponse = zod.object({
 })
 
 
+/**
+ * Parses the file with quote-aware CSV handling, validates every row, shows differences from the live snapshot and persists the import plus its rows for the publish workflow.
+ * @summary Upload a roster CSV, validate it server-side and store it for review
+ */
+export const CreateImportBody = zod.object({
+  "file": zod.instanceof(File),
+  "reportingPeriod": zod.string().optional()
+})
+
+export const createImportResponseReportIssuesItemLevelDefault = `error`;
+export const createImportResponseRowsItemErrorsItemLevelDefault = `error`;
+export const createImportResponseRowsItemWarningsItemLevelDefault = `error`;
+
+export const CreateImportResponse = zod.object({
+  "importInfo": zod.object({
+  "id": zod.number(),
+  "sourceFilename": zod.string().nullable(),
+  "reportingPeriod": zod.string().nullable(),
+  "status": zod.string(),
+  "rowCount": zod.number(),
+  "errorCount": zod.number(),
+  "importedAt": zod.coerce.date(),
+  "publishedSnapshotId": zod.number().nullable()
+}),
+  "reportIssues": zod.array(zod.object({
+  "code": zod.string(),
+  "message": zod.string(),
+  "level": zod.enum(['error', 'warning']).default(createImportResponseReportIssuesItemLevelDefault)
+})),
+  "summary": zod.object({
+  "total": zod.number(),
+  "valid": zod.number(),
+  "error": zod.number(),
+  "rejected": zod.number(),
+  "newCount": zod.number(),
+  "droppedCount": zod.number(),
+  "changedCount": zod.number(),
+  "publishable": zod.boolean()
+}),
+  "dropped": zod.array(zod.string()),
+  "rows": zod.array(zod.object({
+  "id": zod.number(),
+  "rowNumber": zod.number(),
+  "consultant": zod.string().nullable(),
+  "company": zod.string().nullable(),
+  "value": zod.number().nullable(),
+  "status": zod.enum(['valid', 'error', 'rejected']),
+  "errors": zod.array(zod.object({
+  "code": zod.string(),
+  "message": zod.string(),
+  "level": zod.enum(['error', 'warning']).default(createImportResponseRowsItemErrorsItemLevelDefault)
+})),
+  "warnings": zod.array(zod.object({
+  "code": zod.string(),
+  "message": zod.string(),
+  "level": zod.enum(['error', 'warning']).default(createImportResponseRowsItemWarningsItemLevelDefault)
+})),
+  "isNew": zod.boolean(),
+  "movement": zod.number(),
+  "position": zod.number().nullable(),
+  "correctedFrom": zod.object({
+  "consultant": zod.string().optional(),
+  "company": zod.string().optional(),
+  "value": zod.number().optional()
+})
+}))
+})
+
+
+/**
+ * @summary List import history
+ */
+export const GetAdminImportsResponseItem = zod.object({
+  "id": zod.number(),
+  "sourceFilename": zod.string().nullable(),
+  "reportingPeriod": zod.string().nullable(),
+  "status": zod.string(),
+  "rowCount": zod.number(),
+  "errorCount": zod.number(),
+  "validCount": zod.number(),
+  "rejectedCount": zod.number(),
+  "importedAt": zod.coerce.date(),
+  "publishedSnapshotId": zod.number().nullable(),
+  "publishedLabel": zod.string().nullable()
+})
+export const GetAdminImportsResponse = zod.array(GetAdminImportsResponseItem)
+
+
+/**
+ * @summary Get the full validation report for an import
+ */
+export const GetImportReportParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const getImportReportResponseReportIssuesItemLevelDefault = `error`;
+export const getImportReportResponseRowsItemErrorsItemLevelDefault = `error`;
+export const getImportReportResponseRowsItemWarningsItemLevelDefault = `error`;
+
+export const GetImportReportResponse = zod.object({
+  "importInfo": zod.object({
+  "id": zod.number(),
+  "sourceFilename": zod.string().nullable(),
+  "reportingPeriod": zod.string().nullable(),
+  "status": zod.string(),
+  "rowCount": zod.number(),
+  "errorCount": zod.number(),
+  "importedAt": zod.coerce.date(),
+  "publishedSnapshotId": zod.number().nullable()
+}),
+  "reportIssues": zod.array(zod.object({
+  "code": zod.string(),
+  "message": zod.string(),
+  "level": zod.enum(['error', 'warning']).default(getImportReportResponseReportIssuesItemLevelDefault)
+})),
+  "summary": zod.object({
+  "total": zod.number(),
+  "valid": zod.number(),
+  "error": zod.number(),
+  "rejected": zod.number(),
+  "newCount": zod.number(),
+  "droppedCount": zod.number(),
+  "changedCount": zod.number(),
+  "publishable": zod.boolean()
+}),
+  "dropped": zod.array(zod.string()),
+  "rows": zod.array(zod.object({
+  "id": zod.number(),
+  "rowNumber": zod.number(),
+  "consultant": zod.string().nullable(),
+  "company": zod.string().nullable(),
+  "value": zod.number().nullable(),
+  "status": zod.enum(['valid', 'error', 'rejected']),
+  "errors": zod.array(zod.object({
+  "code": zod.string(),
+  "message": zod.string(),
+  "level": zod.enum(['error', 'warning']).default(getImportReportResponseRowsItemErrorsItemLevelDefault)
+})),
+  "warnings": zod.array(zod.object({
+  "code": zod.string(),
+  "message": zod.string(),
+  "level": zod.enum(['error', 'warning']).default(getImportReportResponseRowsItemWarningsItemLevelDefault)
+})),
+  "isNew": zod.boolean(),
+  "movement": zod.number(),
+  "position": zod.number().nullable(),
+  "correctedFrom": zod.object({
+  "consultant": zod.string().optional(),
+  "company": zod.string().optional(),
+  "value": zod.number().optional()
+})
+}))
+})
+
+
+/**
+ * @summary Correct or reject a single imported row
+ */
+export const UpdateImportRowParams = zod.object({
+  "id": zod.coerce.number(),
+  "rowId": zod.coerce.number()
+})
+
+export const UpdateImportRowBody = zod.object({
+  "consultant": zod.string().optional(),
+  "company": zod.string().optional(),
+  "value": zod.number().optional(),
+  "rejected": zod.boolean().optional()
+})
+
+export const updateImportRowResponseReportIssuesItemLevelDefault = `error`;
+export const updateImportRowResponseRowsItemErrorsItemLevelDefault = `error`;
+export const updateImportRowResponseRowsItemWarningsItemLevelDefault = `error`;
+
+export const UpdateImportRowResponse = zod.object({
+  "importInfo": zod.object({
+  "id": zod.number(),
+  "sourceFilename": zod.string().nullable(),
+  "reportingPeriod": zod.string().nullable(),
+  "status": zod.string(),
+  "rowCount": zod.number(),
+  "errorCount": zod.number(),
+  "importedAt": zod.coerce.date(),
+  "publishedSnapshotId": zod.number().nullable()
+}),
+  "reportIssues": zod.array(zod.object({
+  "code": zod.string(),
+  "message": zod.string(),
+  "level": zod.enum(['error', 'warning']).default(updateImportRowResponseReportIssuesItemLevelDefault)
+})),
+  "summary": zod.object({
+  "total": zod.number(),
+  "valid": zod.number(),
+  "error": zod.number(),
+  "rejected": zod.number(),
+  "newCount": zod.number(),
+  "droppedCount": zod.number(),
+  "changedCount": zod.number(),
+  "publishable": zod.boolean()
+}),
+  "dropped": zod.array(zod.string()),
+  "rows": zod.array(zod.object({
+  "id": zod.number(),
+  "rowNumber": zod.number(),
+  "consultant": zod.string().nullable(),
+  "company": zod.string().nullable(),
+  "value": zod.number().nullable(),
+  "status": zod.enum(['valid', 'error', 'rejected']),
+  "errors": zod.array(zod.object({
+  "code": zod.string(),
+  "message": zod.string(),
+  "level": zod.enum(['error', 'warning']).default(updateImportRowResponseRowsItemErrorsItemLevelDefault)
+})),
+  "warnings": zod.array(zod.object({
+  "code": zod.string(),
+  "message": zod.string(),
+  "level": zod.enum(['error', 'warning']).default(updateImportRowResponseRowsItemWarningsItemLevelDefault)
+})),
+  "isNew": zod.boolean(),
+  "movement": zod.number(),
+  "position": zod.number().nullable(),
+  "correctedFrom": zod.object({
+  "consultant": zod.string().optional(),
+  "company": zod.string().optional(),
+  "value": zod.number().optional()
+})
+}))
+})
+
+
+/**
+ * @summary Publish an import once validation passes and drops are confirmed
+ */
+export const PublishImportParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const PublishImportBody = zod.object({
+  "confirmDropped": zod.boolean()
+})
+
+export const PublishImportResponse = zod.object({
+  "id": zod.number(),
+  "label": zod.string(),
+  "publishedAt": zod.coerce.date(),
+  "publicUrl": zod.string()
+})
+
+

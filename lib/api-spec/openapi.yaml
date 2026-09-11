@@ -297,6 +297,157 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /admin/imports:
+    post:
+      operationId: createImport
+      tags: [admin]
+      summary: Upload a roster CSV, validate it server-side and store it for review
+      description: Parses the file with quote-aware CSV handling, validates every row, shows differences from the live snapshot and persists the import plus its rows for the publish workflow.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/ImportCreateBody"
+      responses:
+        "201":
+          description: Imported and validated roster
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportReport"
+        "400":
+          description: Empty or unreadable upload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Upload too large
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    get:
+      operationId: getAdminImports
+      tags: [admin]
+      summary: List import history
+      responses:
+        "200":
+          description: Previous imports
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ImportSummary"
+  /admin/imports/{id}:
+    get:
+      operationId: getImportReport
+      tags: [admin]
+      summary: Get the full validation report for an import
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: number
+      responses:
+        "200":
+          description: Validation report and diff
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportReport"
+        "404":
+          description: Import not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /admin/imports/{id}/rows/{rowId}:
+    patch:
+      operationId: updateImportRow
+      tags: [admin]
+      summary: Correct or reject a single imported row
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: number
+        - name: rowId
+          in: path
+          required: true
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportRowUpdate"
+      responses:
+        "200":
+          description: Updated report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportReport"
+        "404":
+          description: Import or row not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Import already published
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /admin/imports/{id}/publish:
+    post:
+      operationId: publishImport
+      tags: [admin]
+      summary: Publish an import once validation passes and drops are confirmed
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportPublishInput"
+      responses:
+        "201":
+          description: Published snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishResult"
+        "400":
+          description: No valid rows or dropped consultants not confirmed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Import not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Import already published
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 components:
   schemas:
     HealthStatus:
@@ -651,4 +802,232 @@ components:
         isLive:
           type: boolean
       required: [id, label, publishedAt, entryCount, isLive]
+    ImportIssue:
+      type: object
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        level:
+          type: string
+          enum: [error, warning]
+          default: error
+      required: [code, message]
+    ImportRowReport:
+      type: object
+      properties:
+        id:
+          type: number
+        rowNumber:
+          type: number
+        consultant:
+          type:
+            - string
+            - "null"
+        company:
+          type:
+            - string
+            - "null"
+        value:
+          type:
+            - number
+            - "null"
+        status:
+          type: string
+          enum: [valid, error, rejected]
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImportIssue"
+        warnings:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImportIssue"
+        isNew:
+          type: boolean
+        movement:
+          type: number
+        position:
+          type:
+            - number
+            - "null"
+        correctedFrom:
+          type: object
+          properties:
+            consultant:
+              type: string
+            company:
+              type: string
+            value:
+              type: number
+          required: []
+      required:
+        - id
+        - rowNumber
+        - consultant
+        - company
+        - value
+        - status
+        - errors
+        - warnings
+        - isNew
+        - movement
+        - position
+        - correctedFrom
+    ImportInfo:
+      type: object
+      properties:
+        id:
+          type: number
+        sourceFilename:
+          type:
+            - string
+            - "null"
+        reportingPeriod:
+          type:
+            - string
+            - "null"
+        status:
+          type: string
+        rowCount:
+          type: number
+        errorCount:
+          type: number
+        importedAt:
+          type: string
+          format: date-time
+        publishedSnapshotId:
+          type:
+            - number
+            - "null"
+      required:
+        - id
+        - sourceFilename
+        - reportingPeriod
+        - status
+        - rowCount
+        - errorCount
+        - importedAt
+        - publishedSnapshotId
+    ImportReportSummary:
+      type: object
+      properties:
+        total:
+          type: number
+        valid:
+          type: number
+        error:
+          type: number
+        rejected:
+          type: number
+        newCount:
+          type: number
+        droppedCount:
+          type: number
+        changedCount:
+          type: number
+        publishable:
+          type: boolean
+      required:
+        - total
+        - valid
+        - error
+        - rejected
+        - newCount
+        - droppedCount
+        - changedCount
+        - publishable
+    ImportReport:
+      type: object
+      properties:
+        importInfo:
+          $ref: "#/components/schemas/ImportInfo"
+        reportIssues:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImportIssue"
+        summary:
+          $ref: "#/components/schemas/ImportReportSummary"
+        dropped:
+          type: array
+          items:
+            type: string
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImportRowReport"
+      required: [importInfo, reportIssues, summary, dropped, rows]
+    ImportSummary:
+      type: object
+      properties:
+        id:
+          type: number
+        sourceFilename:
+          type:
+            - string
+            - "null"
+        reportingPeriod:
+          type:
+            - string
+            - "null"
+        status:
+          type: string
+        rowCount:
+          type: number
+        errorCount:
+          type: number
+        validCount:
+          type: number
+        rejectedCount:
+          type: number
+        importedAt:
+          type: string
+          format: date-time
+        publishedSnapshotId:
+          type:
+            - number
+            - "null"
+        publishedLabel:
+          type:
+            - string
+            - "null"
+      required:
+        - id
+        - sourceFilename
+        - reportingPeriod
+        - status
+        - rowCount
+        - errorCount
+        - validCount
+        - rejectedCount
+        - importedAt
+        - publishedSnapshotId
+        - publishedLabel
+    ImportCreateBody:
+      type: object
+      properties:
+        file:
+          type: string
+          format: binary
+        reportingPeriod:
+          type: string
+      required: [file]
+    ImportRowUpdate:
+      type: object
+      properties:
+        consultant:
+          type: string
+        company:
+          type: string
+        value:
+          type: number
+        rejected:
+          type: boolean
+    ImportPublishInput:
+      type: object
+      properties:
+        confirmDropped:
+          type: boolean
+      required: [confirmDropped]
 
