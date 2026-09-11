@@ -267,6 +267,14 @@ export function validateReport(
   if (dataRows.length === 0) {
     reportIssues.push({ code: "EMPTY_UPLOAD", message: "The file contains no data rows.", level: "error" });
   }
+  const blankRows = input.rows.length - dataRows.length;
+  if (blankRows > 0) {
+    reportIssues.push({
+      code: "BLANK_ROWS",
+      message: `Ignored ${blankRows} blank row${blankRows === 1 ? "" : "s"}.`,
+      level: "warning",
+    });
+  }
   if (input.tooManyRows) {
     reportIssues.push({
       code: "EXCESSIVE_UPLOAD",

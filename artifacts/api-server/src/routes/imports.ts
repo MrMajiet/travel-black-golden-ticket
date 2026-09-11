@@ -436,6 +436,16 @@ router.post("/admin/imports/:id/publish", requireAdmin, async (req, res): Promis
     .where(eq(importRowsTable.importId, importRow.id))
     .orderBy(importRowsTable.sourceRowNumber);
 
+  const openErrors = dbRows.filter(
+    (row) => row.validationStatus === "error" && !row.rejected,
+  );
+  if (openErrors.length > 0) {
+    res.status(400).json({
+      error: `Fix or reject ${openErrors.length} invalid row${openErrors.length === 1 ? "" : "s"} before publishing.`,
+    });
+    return;
+  }
+
   const accepted = dbRows
     .filter(
       (row) =>
