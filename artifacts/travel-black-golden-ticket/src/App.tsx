@@ -357,9 +357,10 @@ function Hero({ standings }: { standings: Standings }) {
           <p className="eyebrow">Consultant Competition</p>
 
           <h1 className="font-display mt-5 text-[clamp(3.2rem,10vw,8.5rem)] leading-[.9] tracking-[-.03em]">
-            <span className="tb-line"><span>The</span></span>
-            <span className="tb-line">
-              <span style={{ color: 'var(--gold-200)', fontStyle: 'italic', textShadow: '0 0 70px rgba(230,200,104,.4)' }}>Golden Ticket</span>
+            <span className="tb-line"><span className="tb-line-mask"><span>The</span></span></span>
+            <span className="tb-line tb-line--gold">
+              <span className="tb-line-glow" aria-hidden="true">Golden Ticket</span>
+              <span className="tb-line-mask"><span style={{ color: 'var(--gold-200)', fontStyle: 'italic' }}>Golden Ticket</span></span>
             </span>
           </h1>
 

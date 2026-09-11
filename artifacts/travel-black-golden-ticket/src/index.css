@@ -186,15 +186,33 @@
 }
 .tb-reveal.is-in { opacity: 1; transform: none; }
 
-/* headline lines that wipe up from a mask */
-.tb-line { display: block; overflow: hidden; }
-.tb-line > span {
+/* headline lines that wipe up from a mask; the mask sits on a wrapper so the
+   glow layer below is never clipped by the reveal box */
+.tb-line { display: block; position: relative; }
+.tb-line-mask { display: block; overflow: hidden; position: relative; z-index: 1; }
+.tb-line-mask > span {
   display: block;
   transform: translateY(105%);
   transition: transform 1.05s cubic-bezier(.16,.84,.32,1);
 }
-.is-in .tb-line > span,
-.tb-line.is-in > span { transform: none; }
+.is-in .tb-line-mask > span,
+.tb-line-mask.is-in > span { transform: none; }
+
+/* feathered halo: a blurred copy of the line that sits outside the wipe clip */
+.tb-line-glow {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  pointer-events: none;
+  color: var(--gold-200);
+  font-style: italic;
+  filter: blur(24px);
+  opacity: 0;
+  transition: opacity 1.1s ease 0.95s;
+}
+.tb-line--gold { z-index: 0; }
+.is-in .tb-line-glow { opacity: 0.55; }
 
 /* ==========================================================================
    PRELOADER
@@ -714,6 +732,7 @@
     scroll-behavior: auto !important;
   }
   .tb-reveal { opacity: 1; transform: none; }
-  .tb-line > span { transform: none; }
+  .tb-line-mask > span { transform: none; }
+  .tb-line-glow { opacity: 0.55; }
   .tb-preloader { display: none; }
 }
