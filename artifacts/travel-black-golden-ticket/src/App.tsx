@@ -38,7 +38,7 @@ import {
   type Settings,
   type Standings,
 } from '@workspace/api-client-react';
-import { ArrowDown, ArrowUp, Check, CircleAlert, FileText, KeyRound, LockKeyhole, LogOut, Minus, RotateCcw, Save, Settings2, Trophy, Upload, UsersRound } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, CircleAlert, FileText, KeyRound, LockKeyhole, LogOut, Minus, RotateCcw, Save, SearchX, Settings2, Trophy, Upload, UsersRound, X } from 'lucide-react';
 import { ErrorBoundary } from '@/components/error-boundary';
 import NotFound from '@/pages/not-found';
 import { Link, Route, Switch, Router as WouterRouter, useLocation } from 'wouter';
@@ -693,13 +693,31 @@ function StandingsTable({ standings }: { standings: Standings }) {
   const matches = normalized.length >= 2
     ? flat.filter((entry) => `${entry.consultant} ${entry.company}`.toLowerCase().includes(normalized))
     : [];
+  const notFound = normalized.length >= 2 && matches.length === 0;
+  const topPos = matches[0]?.position ?? null;
 
+  /**
+   * When a search resolves to a consultant, jump to their marker and open
+   * their detail the same way a click does. This only refires when the
+   * resolved position changes, so typing the rest of a name never yanks the
+   * page around. Clearing the search closes whatever is expanded.
+   */
+  const lastFocus = useRef<number | null>(null);
   useEffect(() => {
-    if (matches[0]) document.querySelector(`[data-standing-name="${matches[0].consultant.toLowerCase()}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }, [matches.length, normalized]);
+    if (topPos === lastFocus.current) return;
+    lastFocus.current = topPos;
+    if (topPos === null) { setOpen(null); return; }
+    const target = matches[0];
+    setOpen(topPos);
+    const frame = requestAnimationFrame(() => {
+      document.querySelector(`[data-standing-name="${target.consultant.toLowerCase()}"]`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [topPos]);
 
   const helper = normalized.length >= 2
-    ? (matches.length ? `Sitting ${ordinal(matches[0].position)} in the field.` : 'No consultant found by that name.')
+    ? (matches.length ? `Sitting ${ordinal(matches[0].position)} in the field.` : 'Try a consultant or company name.')
     : 'Tap any name to see who is ahead and who is closing in.';
 
   return (
@@ -717,18 +735,41 @@ function StandingsTable({ standings }: { standings: Standings }) {
         </div>
 
         <div className="mb-7 flex flex-wrap items-center gap-4">
-          <input
-            id="find-consultant"
-            data-testid="input-find-name"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Find your name"
-            aria-label="Find your name"
-            className="tb-input"
-            style={{ width: '14rem' }}
-          />
+          <div className="relative" style={{ width: '14rem' }}>
+            <input
+              id="find-consultant"
+              data-testid="input-find-name"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Find your name"
+              aria-label="Find your name"
+              className="tb-input w-full"
+              style={{ paddingRight: query ? '2rem' : undefined }}
+            />
+            {query && (
+              <button
+                type="button"
+                data-testid="button-clear-find"
+                aria-label="Clear search"
+                onClick={() => setQuery('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2"
+                style={{ color: 'var(--pearl-faint)' }}
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
           <p className="text-[13px]" style={{ color: 'var(--pearl-faint)' }}>{helper}</p>
         </div>
+
+        {notFound && (
+          <div role="status" data-testid="status-no-match" className="tb-notfound">
+            <SearchX size={15} />
+            <span>
+              <b>{query.trim()}</b> isn’t on the road. Check the spelling, or try a company like “Blue Hour Journeys”.
+            </span>
+          </div>
+        )}
 
         <div className="tb-panel px-3 py-2 sm:px-5 sm:py-3">
           <div className="tb-grid tb-axis" aria-hidden="true">

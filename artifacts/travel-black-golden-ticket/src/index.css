@@ -557,6 +557,23 @@
 }
 .tb-pack--solo .tb-pack-name { color: var(--gold-300); }
 
+.tb-notfound {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-bottom: 1.75rem;
+  padding: 0.85rem 1.1rem;
+  border: 1px dashed rgba(201, 153, 34, 0.4);
+  background: rgba(201, 153, 34, 0.06);
+  color: var(--pearl-dim);
+  font-size: 13px;
+}
+.tb-notfound svg { color: var(--gold-500); flex-shrink: 0; }
+.tb-notfound b {
+  color: var(--gold-200);
+  font-weight: 600;
+}
+
 .tb-row {
   position: relative;
   width: 100%;
