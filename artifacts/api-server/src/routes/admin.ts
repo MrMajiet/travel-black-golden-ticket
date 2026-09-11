@@ -24,9 +24,16 @@ import {
 import {
   db,
   entriesTable,
+  importRowsTable,
+  importsTable,
   prizesTable,
   settingsTable,
   snapshotsTable,
+  ensureCompetition,
+  linkLiveSnapshot,
+  recordAuditAction,
+  syncCompetitionDates,
+  upsertRosterIdentity,
 } from "@workspace/db";
 import { computePreview, getSettings, isoDateLabel } from "../lib/competition";
 import { isAdminSession, loginAdmin, logoutAdmin, requireAdmin } from "../lib/admin-auth";
@@ -91,6 +98,25 @@ router.patch("/admin/settings", requireAdmin, async (req, res): Promise<void> =>
   if (!settings) {
     res.status(404).json({ error: "Settings not found" });
     return;
+  }
+  if (data.opensAt !== undefined || data.closesAt !== undefined) {
+    await db.transaction(async (tx) => {
+      await syncCompetitionDates(tx, {
+        opensAt: data.opensAt ?? settings.opensAt,
+        closesAt: data.closesAt ?? settings.closesAt,
+      });
+      await recordAuditAction(tx, {
+        action: "update_settings",
+        entityType: "settings",
+        entityId: 1,
+        after: {
+          routeKm: data.routeKm,
+          packKm: data.packKm,
+          opensAt: data.opensAt,
+          closesAt: data.closesAt,
+        },
+      });
+    });
   }
   res.json(
     UpdateAdminSettingsResponse.parse({
@@ -177,19 +203,70 @@ router.post("/admin/publish", requireAdmin, async (req, res): Promise<void> => {
       .values({ label: parsed.data.label, publishedAt: now, isLive: true, createdBy: "admin" })
       .returning();
     if (!created[0]) throw new Error("Could not create snapshot");
+
+    const competition = await ensureCompetition(tx);
+    const [importRow] = await tx
+      .insert(importsTable)
+      .values({
+        competitionId: competition.id,
+        sourceType: "manual",
+        reportingPeriod: parsed.data.label,
+        importedBy: "admin",
+        rowCount: preview.entries.length,
+      })
+      .returning({ id: importsTable.id });
+    if (!importRow) throw new Error("Could not record import");
+
+    const identityCache = new Map<string, { consultantId: number; agencyId: number }>();
+    const resolveIdentity = async (consultant: string, company: string) => {
+      const key = `${consultant}\u0000${company}`;
+      if (!identityCache.has(key)) {
+        identityCache.set(key, await upsertRosterIdentity(tx, consultant, company));
+      }
+      return identityCache.get(key)!;
+    };
+
+    const rows = await Promise.all(
+      preview.entries.map(async (entry, index) => {
+        const identity = await resolveIdentity(entry.consultant, entry.company);
+        return { entry, identity, sourceRowNumber: index + 1 };
+      }),
+    );
+    await tx.insert(importRowsTable).values(
+      rows.map(({ entry, identity, sourceRowNumber }) => ({
+        importId: importRow.id,
+        consultantId: identity.consultantId,
+        agencyId: identity.agencyId,
+        value: String(entry.value),
+        sourceRowNumber,
+      })),
+    );
     await tx.insert(entriesTable).values(
-      preview.entries.map((entry) => ({
+      rows.map(({ entry, identity }) => ({
         snapshotId: created[0].id,
+        consultantId: identity.consultantId,
+        agencyId: identity.agencyId,
         consultant: entry.consultant,
         company: entry.company,
         value: String(entry.value),
         position: entry.position,
       })),
     );
+    await linkLiveSnapshot(tx, created[0].id);
     await tx
       .update(settingsTable)
       .set({ updatedLabel: isoDateLabel(now) })
       .where(eq(settingsTable.id, 1));
+    await recordAuditAction(tx, {
+      action: "publish_snapshot",
+      entityType: "snapshot",
+      entityId: created[0].id,
+      after: {
+        label: parsed.data.label,
+        entryCount: preview.entries.length,
+        importId: importRow.id,
+      },
+    });
     return created;
   });
   res.status(201).json(
@@ -230,6 +307,14 @@ router.post("/admin/revert/:id", requireAdmin, async (req, res): Promise<void> =
   await db.transaction(async (tx) => {
     await tx.update(snapshotsTable).set({ isLive: false }).where(eq(snapshotsTable.isLive, true));
     await tx.update(snapshotsTable).set({ isLive: true }).where(eq(snapshotsTable.id, target.id));
+    await linkLiveSnapshot(tx, target.id);
+    await recordAuditAction(tx, {
+      action: "revert_snapshot",
+      entityType: "snapshot",
+      entityId: target.id,
+      after: { label: target.label },
+      reason: "Older snapshot restored as live.",
+    });
   });
   res.json(
     RevertSnapshotResponse.parse({

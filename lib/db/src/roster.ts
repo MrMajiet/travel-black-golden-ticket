@@ -1,7 +1,13 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "./client";
 import { DEFAULT_COMPETITION, DEFAULT_SETTINGS } from "./defaults";
-import { agenciesTable, competitionsTable, consultantsTable, settingsTable } from "./schema";
+import {
+  adminAuditLogsTable,
+  agenciesTable,
+  competitionsTable,
+  consultantsTable,
+  settingsTable,
+} from "./schema";
 
 export type DbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -91,4 +97,35 @@ export async function upsertConsultant(
     .values({ name: trimmed, agencyId })
     .returning({ id: consultantsTable.id, name: consultantsTable.name });
   return { id: created.id, name: created.name };
+}
+
+export async function upsertRosterIdentity(
+  tx: DbTransaction,
+  consultant: string,
+  company: string,
+): Promise<{ consultantId: number; agencyId: number }> {
+  const agency = await upsertAgency(tx, company);
+  const person = await upsertConsultant(tx, consultant, agency.id);
+  return { consultantId: person.id, agencyId: agency.id };
+}
+
+export type AuditActionInput = {
+  action: string;
+  entityType: string;
+  entityId?: number;
+  before?: unknown;
+  after?: unknown;
+  reason?: string;
+};
+
+export async function recordAuditAction(tx: DbTransaction, input: AuditActionInput): Promise<void> {
+  await tx.insert(adminAuditLogsTable).values({
+    actor: "admin",
+    action: input.action,
+    entityType: input.entityType,
+    entityId: input.entityId,
+    before: (input.before ?? {}) as Record<string, never>,
+    after: (input.after ?? {}) as Record<string, never>,
+    reason: input.reason,
+  });
 }

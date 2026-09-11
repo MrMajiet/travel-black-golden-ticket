@@ -4,9 +4,14 @@ import {
   db,
   DEFAULT_SETTINGS,
   entriesTable,
+  ensureCompetition,
+  importRowsTable,
+  importsTable,
+  linkLiveSnapshot,
   prizesTable,
   settingsTable,
   snapshotsTable,
+  upsertRosterIdentity,
 } from "@workspace/db";
 
 const seedRoster: ReadonlyArray<readonly [consultant: string, company: string, value: number]> = [
@@ -90,12 +95,21 @@ async function seedPlaceholder(): Promise<void> {
   }
 
   await db.transaction(async (tx) => {
+    const competition = await ensureCompetition(tx);
+    const identities = new Map<number, { consultantId: number; agencyId: number }>();
+    for (const [consultant, company] of seedRoster) {
+      const identity = await upsertRosterIdentity(tx, consultant, company);
+      seedRoster.forEach((row, index) => {
+        if (row[0] === consultant && row[1] === company) identities.set(index, identity);
+      });
+    }
+
     for (let i = 0; i < snapshots.length; i += 1) {
       const { date, order } = snapshots[i];
       const [snapshot] = await tx
         .insert(snapshotsTable)
         .values({
-          label: i === snapshots.length - 1 ? date.slice(0, 10) : date.slice(0, 10),
+          label: date.slice(0, 10),
           publishedAt: new Date(date),
           isLive: i === snapshots.length - 1,
           createdBy: "seed",
@@ -104,18 +118,52 @@ async function seedPlaceholder(): Promise<void> {
       if (!snapshot) {
         throw new Error("Could not create seed snapshot");
       }
+      const [importRow] = await tx
+        .insert(importsTable)
+        .values({
+          competitionId: competition.id,
+          sourceType: "manual",
+          reportingPeriod: snapshot.label,
+          importedBy: "seed",
+          rowCount: order.length,
+        })
+        .returning({ id: importsTable.id });
+      if (!importRow) {
+        throw new Error("Could not create seed import");
+      }
+      await tx.insert(importRowsTable).values(
+        order.map((index, position) => {
+          const [, , value] = seedRoster[index];
+          const identity = identities.get(index);
+          if (!identity) throw new Error(`Missing identity for roster index ${index}`);
+          return {
+            importId: importRow.id,
+            consultantId: identity.consultantId,
+            agencyId: identity.agencyId,
+            value: String(value),
+            sourceRowNumber: position + 1,
+          };
+        }),
+      );
       await tx.insert(entriesTable).values(
         order.map((index, position) => {
-          const row = seedRoster[index];
+          const [consultant, company, value] = seedRoster[index];
+          const identity = identities.get(index);
+          if (!identity) throw new Error(`Missing identity for roster index ${index}`);
           return {
             snapshotId: snapshot.id,
-            consultant: row[0],
-            company: row[1],
-            value: String(row[2]),
+            consultantId: identity.consultantId,
+            agencyId: identity.agencyId,
+            consultant,
+            company,
+            value: String(value),
             position: position + 1,
           };
         }),
       );
+      if (snapshot.isLive) {
+        await linkLiveSnapshot(tx, snapshot.id);
+      }
     }
     await tx.insert(prizesTable).values(prizes);
   });

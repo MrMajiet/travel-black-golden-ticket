@@ -2,6 +2,7 @@ import "./env";
 import app from "./app";
 import { logger } from "./lib/logger";
 import { ensureSettings } from "./lib/competition";
+import { db, ensureCompetition } from "@workspace/db";
 
 const rawPort = process.env["PORT"] ?? "5000";
 
@@ -18,6 +19,7 @@ if (Number.isNaN(port) || port <= 0) {
 }
 
 ensureSettings()
+  .then(() => db.transaction((tx) => ensureCompetition(tx)))
   .then(() => {
     app.listen(port, (err) => {
       if (err) {
