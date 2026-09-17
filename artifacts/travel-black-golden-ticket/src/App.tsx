@@ -1,6 +1,7 @@
 import { type FormEvent, type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import {
+  getGetAdminAuditQueryKey,
   getGetAdminImportsQueryKey,
   getGetAdminPrizesQueryKey,
   getGetAdminSessionQueryKey,
@@ -14,12 +15,14 @@ import {
   useAdminLogin,
   useAdminLogout,
   useCreateImport,
+  useGetAdminAudit,
   useGetAdminImports,
   useGetAdminPrizes,
   useGetAdminSession,
   useGetAdminSettings,
   useGetAdminSnapshots,
   useGetAdminTerms,
+  useGetContact,
   useGetImportReport,
   useGetPrizes,
   useGetStandings,
@@ -30,6 +33,8 @@ import {
   useUpdateAdminSettings,
   useUpdateAdminTerms,
   useUpdateImportRow,
+  setCsrfTokenGetter,
+  type AuditEntry,
   type ImportReport,
   type ImportRowReport,
   type ImportRowUpdate,
@@ -38,7 +43,7 @@ import {
   type Settings,
   type Standings,
 } from '@workspace/api-client-react';
-import { ArrowDown, ArrowUp, Check, CircleAlert, FileText, KeyRound, LockKeyhole, LogOut, Minus, RotateCcw, Save, SearchX, Settings2, Trophy, Upload, UsersRound, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, CircleAlert, FileText, History, KeyRound, LockKeyhole, LogOut, Minus, RotateCcw, Save, SearchX, Settings2, Trophy, Upload, UsersRound, X } from 'lucide-react';
 import { ErrorBoundary } from '@/components/error-boundary';
 import NotFound from '@/pages/not-found';
 import { Link, Route, Switch, Router as WouterRouter, useLocation } from 'wouter';
@@ -877,6 +882,8 @@ function Terms({ terms }: { terms: string[] }) {
 }
 
 function Footer() {
+  const contactQuery = useGetContact();
+  const contactEmail = contactQuery.data?.contactEmail ?? 'goldenticket@travelblack.co.za';
   return (
     <footer className="border-t" style={{ borderColor: 'var(--hair)', background: 'var(--ink)' }}>
       <div className="mx-auto flex max-w-[1400px] flex-col items-center gap-8 px-6 py-14 text-center lg:px-12">
@@ -885,7 +892,7 @@ function Footer() {
         <p className="font-data text-[10px] uppercase tracking-[.3em]" style={{ color: 'var(--pearl-faint)' }}>Travel Black · Driven by Excellence</p>
         <p className="text-[13px]" style={{ color: 'var(--pearl-dim)' }}>
           Questions on your position, speak to your Travel Black contact or write to{' '}
-          <a data-testid="link-contact" className="hover:underline" style={{ color: 'var(--gold-300)' }} href="mailto:goldenticket@travelblack.co.za">goldenticket@travelblack.co.za</a>.
+          <a data-testid="link-contact" className="hover:underline" style={{ color: 'var(--gold-300)' }} href={`mailto:${contactEmail}`}>{contactEmail}</a>.
         </p>
         <p className="font-data text-[9px]" style={{ color: 'var(--pearl-faint)' }}>© {new Date().getFullYear()} TRAVEL BLACK · SOUTH AFRICA</p>
       </div>
@@ -963,7 +970,7 @@ function PublicPage() {
    ADMIN
    ========================================================================== */
 
-type AdminSection = 'roster' | 'settings' | 'prizes' | 'terms' | 'snapshots';
+type AdminSection = 'roster' | 'settings' | 'prizes' | 'terms' | 'snapshots' | 'audit';
 
 function AdminLogin({ onLoggedIn }: { onLoggedIn: () => void }) {
   const login = useAdminLogin();
@@ -972,7 +979,16 @@ function AdminLogin({ onLoggedIn }: { onLoggedIn: () => void }) {
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setMessage('');
-    login.mutate({ data: { password } }, { onSuccess: onLoggedIn, onError: () => setMessage('That password was not accepted.') });
+    login.mutate(
+      { data: { password } },
+      {
+        onSuccess: (data) => {
+          setCsrfTokenGetter(() => data.csrfToken ?? null);
+          onLoggedIn();
+        },
+        onError: () => setMessage('That password was not accepted.'),
+      },
+    );
   };
   return (
     <Shell>
@@ -1013,6 +1029,7 @@ function AdminLayout({ section, setSection, children, onLogout }: { section: Adm
     { id: 'prizes', label: 'Prizes', icon: Trophy },
     { id: 'terms', label: 'Terms', icon: FileText },
     { id: 'snapshots', label: 'Snapshot history', icon: RotateCcw },
+    { id: 'audit', label: 'Audit history', icon: History },
   ];
   return (
     <Shell>
@@ -1538,12 +1555,65 @@ function SnapshotsPanel() {
   );
 }
 
+function formatAuditValue(value: AuditEntry['before']): string {
+  if (value == null) return '—';
+  const entries = Object.entries(value);
+  if (!entries.length) return '—';
+  return entries.map(([key, item]) => `${key}: ${typeof item === 'object' && item !== null ? JSON.stringify(item) : String(item)}`).join(' · ');
+}
+
+function AuditPanel() {
+  const query = useGetAdminAudit(undefined, { query: { queryKey: getGetAdminAuditQueryKey() } });
+  const entries = query.data ?? [];
+  return (
+    <div className="max-w-4xl">
+      <div className="mb-6">
+        <p className="eyebrow">Change log</p>
+        <p className="mt-3 text-sm" style={{ color: 'var(--pearl-dim)' }}>Every admin action is recorded, newest first. Reverts keep the reason you gave.</p>
+      </div>
+      <div className="border-y" style={{ borderColor: 'var(--hair-soft)' }}>
+        {entries.map((entry) => (
+          <div data-testid={`audit-entry-${entry.id}`} key={entry.id} className="border-b py-5" style={{ borderColor: 'var(--hair-soft)' }}>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-4">
+                <span className="h-2 w-2 rounded-full" style={{ background: 'var(--gold-300)' }} />
+                <div>
+                  <p className="font-display text-xl">{entry.action}</p>
+                  <p className="mt-1 font-data text-[10px]" style={{ color: 'var(--pearl-faint)' }}>
+                    {new Date(entry.createdAt).toLocaleString('en-ZA')} · {entry.actor} · {entry.entityType}
+                    {entry.entityId != null ? ` #${entry.entityId}` : ''}
+                  </p>
+                </div>
+              </div>
+              <span className="eyebrow eyebrow-quiet">{entry.entityType}</span>
+            </div>
+            {entry.reason && <p className="mt-3 pl-6 text-[13px]" style={{ color: 'var(--pearl-dim)' }}>“{entry.reason}”</p>}
+            {(entry.before || entry.after) && (
+              <div className="mt-3 grid gap-2 pl-6 sm:grid-cols-2">
+                <p className="text-[11px]" style={{ color: 'var(--pearl-faint)' }}>Before: {formatAuditValue(entry.before)}</p>
+                <p className="text-[11px]" style={{ color: 'var(--pearl-faint)' }}>After: {formatAuditValue(entry.after)}</p>
+              </div>
+            )}
+          </div>
+        ))}
+        {!entries.length && <div className="p-12 text-center text-sm" style={{ color: 'var(--pearl-faint)' }}>No admin actions have been recorded yet.</div>}
+      </div>
+    </div>
+  );
+}
+
 function AdminPage() {
   const session = useGetAdminSession({ query: { queryKey: getGetAdminSessionQueryKey() } });
   const logout = useAdminLogout();
   const [section, setSection] = useState<AdminSection>('roster');
   const [, setLocation] = useLocation();
   const client = useQueryClient();
+
+  const csrfToken = session.data?.authenticated ? session.data.csrfToken ?? null : null;
+  useEffect(() => {
+    setCsrfTokenGetter(() => csrfToken);
+    return () => setCsrfTokenGetter(null);
+  }, [csrfToken]);
   if (session.isLoading) return <Shell><div className="min-h-[100dvh] p-8"><div className="h-5 w-36 animate-pulse" style={{ background: 'var(--surface-2)' }} /><div className="mt-16 h-10 w-72 animate-pulse" style={{ background: 'var(--surface-2)' }} /></div></Shell>;
   if (!session.data?.authenticated) return <AdminLogin onLoggedIn={() => { client.invalidateQueries({ queryKey: getGetAdminSessionQueryKey() }); }} />;
   const logoutNow = () => logout.mutate(undefined, { onSuccess: () => { client.invalidateQueries({ queryKey: getGetAdminSessionQueryKey() }); setLocation('/admin'); } });
@@ -1554,6 +1624,7 @@ function AdminPage() {
       {section === 'prizes' && <PrizesPanel />}
       {section === 'terms' && <TermsPanel />}
       {section === 'snapshots' && <SnapshotsPanel />}
+      {section === 'audit' && <AuditPanel />}
     </AdminLayout>
   );
 }

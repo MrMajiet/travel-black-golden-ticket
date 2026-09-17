@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { asc, eq } from "drizzle-orm";
-import { GetPrizesResponse, GetStandingsResponse, GetTermsResponse } from "@workspace/api-zod";
+import { GetContactResponse, GetPrizesResponse, GetStandingsResponse, GetTermsResponse } from "@workspace/api-zod";
 import { db, entriesTable, prizesTable, snapshotsTable } from "@workspace/db";
 import {
   getLiveSnapshot,
@@ -120,6 +120,11 @@ router.get("/standings", async (req, res): Promise<void> => {
 router.get("/prizes", async (_req, res): Promise<void> => {
   const prizes = await db.select().from(prizesTable).orderBy(asc(prizesTable.sortOrder));
   res.json(GetPrizesResponse.parse(prizes));
+});
+
+router.get("/contact", async (_req, res): Promise<void> => {
+  const settings = await getSettings();
+  res.json(GetContactResponse.parse({ contactEmail: settings.contactEmail }));
 });
 
 router.get("/terms", async (_req, res): Promise<void> => {

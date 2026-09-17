@@ -2,8 +2,8 @@ openapi: 3.1.0
 info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
-  version: 0.1.0
-  description: Travel Black Golden Ticket leaderboard API
+  version: 0.2.0
+  description: Travel Black Golden Ticket leaderboard API. The OpenAPI contract is the single source of truth for every schema and every request/response contract used by the api-server and the React client.
 servers:
   - url: /api
     description: Base API path
@@ -33,6 +33,7 @@ paths:
       operationId: getStandings
       tags: [public]
       summary: Get the current public standings
+      description: Current live snapshot transformed for the public board. Booking values are never serialised.
       responses:
         "200":
           description: Public standings with booking values removed
@@ -70,6 +71,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Terms"
+  /contact:
+    get:
+      operationId: getContact
+      tags: [public]
+      summary: Get public contact information
+      description: The canonical contact details shown on the public board.
+      responses:
+        "200":
+          description: Contact details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContactInformation"
   /admin/session:
     get:
       operationId: getAdminSession
@@ -77,7 +91,7 @@ paths:
       summary: Check whether the admin session is active
       responses:
         "200":
-          description: Session state
+          description: Session state. The csrfToken is present exactly while a session is active.
           content:
             application/json:
               schema:
@@ -87,6 +101,7 @@ paths:
       operationId: adminLogin
       tags: [admin]
       summary: Sign in to the admin panel
+      description: Verifies the shared ADMIN_PASSWORD and issues an httpOnly session cookie plus a session-bound CSRF token. Failed attempts are counted per source IP in the database to rate-limit brute force.
       requestBody:
         required: true
         content:
@@ -95,13 +110,25 @@ paths:
               $ref: "#/components/schemas/LoginInput"
       responses:
         "200":
-          description: Signed in
+          description: Signed in. The response contains the canonical session state.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/AdminSession"
+        "400":
+          description: Missing or invalid request body
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "401":
           description: Invalid password
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Too many failed attempts from this IP
           content:
             application/json:
               schema:
@@ -111,9 +138,28 @@ paths:
       operationId: adminLogout
       tags: [admin]
       summary: End the admin session
+      description: Clears the session cookie. Requires a valid session and CSRF token. Returns no body by design because a logout has no canonical resource.
       responses:
         "204":
           description: Signed out
+        "400":
+          description: Missing or invalid request body
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Invalid or missing CSRF token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /admin/settings:
     get:
       operationId: getAdminSettings
@@ -126,10 +172,17 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Settings"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
     patch:
       operationId: updateAdminSettings
       tags: [admin]
       summary: Update competition settings
+      description: Applies a partial update and returns the canonical, full settings row. closesAt must remain strictly after opensAt; the sync also moves the competition window so the public board and admin agree.
       requestBody:
         required: true
         content:
@@ -138,13 +191,25 @@ paths:
               $ref: "#/components/schemas/SettingsUpdate"
       responses:
         "200":
-          description: Updated settings
+          description: Updated canonical settings
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Settings"
+        "400":
+          description: Invalid body or closesAt not strictly after opensAt
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "401":
           description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Invalid or missing CSRF token
           content:
             application/json:
               schema:
@@ -163,10 +228,17 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/Prize"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
     patch:
       operationId: updateAdminPrizes
       tags: [admin]
       summary: Replace the editable prize list
+      description: Replaces the whole prize set and returns the updated canonical list, already sorted by sortOrder.
       requestBody:
         required: true
         content:
@@ -175,13 +247,31 @@ paths:
               $ref: "#/components/schemas/PrizeListUpdate"
       responses:
         "200":
-          description: Updated prizes
+          description: Updated canonical prizes
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/Prize"
+        "400":
+          description: Invalid body
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Invalid or missing CSRF token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /admin/terms:
     get:
       operationId: getAdminTerms
@@ -194,10 +284,17 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Terms"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
     patch:
       operationId: updateAdminTerms
       tags: [admin]
       summary: Replace the terms list
+      description: Replaces the whole terms list and returns the updated canonical terms.
       requestBody:
         required: true
         content:
@@ -206,16 +303,35 @@ paths:
               $ref: "#/components/schemas/TermsUpdate"
       responses:
         "200":
-          description: Updated terms
+          description: Updated canonical terms
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Terms"
+        "400":
+          description: Invalid body
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Invalid or missing CSRF token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /admin/preview:
     post:
       operationId: previewStandings
       tags: [admin]
       summary: Preview a parsed roster without saving
+      description: Computes positions, movement and dropped consultants from a roster without creating a snapshot. Returns the computed preview as the canonical result of the dry run.
       requestBody:
         required: true
         content:
@@ -235,11 +351,24 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Invalid or missing CSRF token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /admin/publish:
     post:
       operationId: publishStandings
       tags: [admin]
       summary: Publish a new live snapshot
+      description: Publishes the roster as a brand-new immutable live snapshot and returns the canonical published snapshot summary. The mutation always reports the resource it created.
       requestBody:
         required: true
         content:
@@ -248,13 +377,25 @@ paths:
               $ref: "#/components/schemas/PublishInput"
       responses:
         "201":
-          description: Published snapshot
+          description: Published canonical snapshot
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/PublishResult"
         "400":
           description: Invalid roster or dropped consultant confirmation missing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Invalid or missing CSRF token
           content:
             application/json:
               schema:
@@ -266,25 +407,32 @@ paths:
       summary: Get publish history
       responses:
         "200":
-          description: Previous snapshots
+          description: Previous snapshots, newest first
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/SnapshotSummary"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /admin/revert/{id}:
     post:
       operationId: revertSnapshot
       tags: [admin]
       summary: Revert to an earlier snapshot
-      description: Creates a new immutable snapshot cloned from the selected historical snapshot (it never mutates the original), then makes it live. Requires a reason which is recorded in the audit log.
+      description: Creates a new immutable snapshot cloned from the selected historical snapshot (it never mutates the original), then makes it live. Requires a reason which is recorded in the audit log. Returns the canonical created snapshot.
       parameters:
         - name: id
           in: path
           required: true
           schema:
-            type: number
+            type: integer
+            minimum: 1
       requestBody:
         required: true
         content:
@@ -293,7 +441,7 @@ paths:
               $ref: "#/components/schemas/RevertSnapshotInput"
       responses:
         "201":
-          description: Reverted snapshot created
+          description: Reverted canonical snapshot created
           content:
             application/json:
               schema:
@@ -310,12 +458,61 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Invalid or missing CSRF token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /admin/audit:
+    get:
+      operationId: getAdminAudit
+      tags: [admin]
+      summary: Get the admin audit trail
+      description: Returns administrator actions (sign-in, publish, revert, settings, prizes and terms changes) newest first. The same log is appended to by every authenticated mutation.
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of audit entries to return.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        "200":
+          description: Audit trail, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AuditEntry"
+        "400":
+          description: Invalid limit value
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /admin/imports:
     post:
       operationId: createImport
       tags: [admin]
       summary: Upload a roster CSV, validate it server-side and store it for review
-      description: Parses the file with quote-aware CSV handling, validates every row, shows differences from the live snapshot and persists the import plus its rows for the publish workflow.
+      description: Parses the file with quote-aware CSV handling, validates every row, shows differences from the live snapshot and persists the import plus its rows. Returns the canonical full validation report.
       requestBody:
         required: true
         content:
@@ -324,13 +521,25 @@ paths:
               $ref: "#/components/schemas/ImportCreateBody"
       responses:
         "201":
-          description: Imported and validated roster
+          description: Imported and validated canonical report
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ImportReport"
         "400":
           description: Empty or unreadable upload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Invalid or missing CSRF token
           content:
             application/json:
               schema:
@@ -347,13 +556,19 @@ paths:
       summary: List import history
       responses:
         "200":
-          description: Previous imports
+          description: Previous imports, newest first
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/ImportSummary"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /admin/imports/{id}:
     get:
       operationId: getImportReport
@@ -364,7 +579,8 @@ paths:
           in: path
           required: true
           schema:
-            type: number
+            type: integer
+            minimum: 1
       responses:
         "200":
           description: Validation report and diff
@@ -372,6 +588,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ImportReport"
+        "400":
+          description: Invalid id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "404":
           description: Import not found
           content:
@@ -383,17 +611,20 @@ paths:
       operationId: updateImportRow
       tags: [admin]
       summary: Correct or reject a single imported row
+      description: Re-validates a single row and returns the canonical, freshly-rebuilt report for the whole import (counts, diffs and publishability all reflect the correction).
       parameters:
         - name: id
           in: path
           required: true
           schema:
-            type: number
+            type: integer
+            minimum: 1
         - name: rowId
           in: path
           required: true
           schema:
-            type: number
+            type: integer
+            minimum: 1
       requestBody:
         required: true
         content:
@@ -402,11 +633,29 @@ paths:
               $ref: "#/components/schemas/ImportRowUpdate"
       responses:
         "200":
-          description: Updated report
+          description: Updated canonical report
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ImportReport"
+        "400":
+          description: Invalid body or ids
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Invalid or missing CSRF token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "404":
           description: Import or row not found
           content:
@@ -424,12 +673,14 @@ paths:
       operationId: publishImport
       tags: [admin]
       summary: Publish an import once validation passes and drops are confirmed
+      description: Publishes the accepted, valid rows as a new immutable snapshot and marks the import published. Returns the canonical created snapshot summary.
       parameters:
         - name: id
           in: path
           required: true
           schema:
-            type: number
+            type: integer
+            minimum: 1
       requestBody:
         required: true
         content:
@@ -438,13 +689,25 @@ paths:
               $ref: "#/components/schemas/ImportPublishInput"
       responses:
         "201":
-          description: Published snapshot
+          description: Published canonical snapshot
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/PublishResult"
         "400":
           description: No valid rows or dropped consultants not confirmed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Invalid or missing CSRF token
           content:
             application/json:
               schema:
@@ -468,19 +731,29 @@ components:
       properties:
         status:
           type: string
+          minLength: 1
+          maxLength: 20
       required:
         - status
     ErrorResponse:
       type: object
+      description: Uniform error payload. Consumers should only render the error message.
       properties:
         error:
           type: string
+          minLength: 1
+          maxLength: 500
       required: [error]
     AdminSession:
       type: object
       properties:
         authenticated:
           type: boolean
+        csrfToken:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Token that must be echoed in the X-CSRF-Token header on authenticated mutations. Present whenever a session is active.
       required: [authenticated]
     LoginInput:
       type: object
@@ -488,16 +761,30 @@ components:
         password:
           type: string
           minLength: 1
+          maxLength: 200
       required: [password]
+    ContactInformation:
+      type: object
+      description: Canonical public contact details.
+      properties:
+        contactEmail:
+          type: string
+          format: email
+          minLength: 1
+          maxLength: 254
+      required: [contactEmail]
     Settings:
       type: object
+      description: Competition window, distances and public messaging. closesAt must be strictly after opensAt.
       properties:
         routeKm:
           type: number
           minimum: 1
+          maximum: 100000
         packKm:
           type: number
           minimum: 1
+          maximum: 100000
         opensAt:
           type: string
           format: date-time
@@ -506,12 +793,21 @@ components:
           format: date-time
         cadence:
           type: string
+          minLength: 1
+          maxLength: 200
         updatedLabel:
           type: string
+          minLength: 1
+          maxLength: 200
         contactEmail:
           type: string
+          format: email
+          minLength: 1
+          maxLength: 254
         legendBody:
           type: string
+          minLength: 1
+          maxLength: 20000
       required:
         - routeKm
         - packKm
@@ -523,13 +819,16 @@ components:
         - legendBody
     SettingsUpdate:
       type: object
+      description: Partial settings update. Every supplied value is validated; when both dates are supplied (or one alongside the stored one), closesAt must remain strictly after opensAt.
       properties:
         routeKm:
           type: number
           minimum: 1
+          maximum: 100000
         packKm:
           type: number
           minimum: 1
+          maximum: 100000
         opensAt:
           type: string
           format: date-time
@@ -538,51 +837,80 @@ components:
           format: date-time
         cadence:
           type: string
+          minLength: 1
+          maxLength: 200
         updatedLabel:
           type: string
+          minLength: 1
+          maxLength: 200
         contactEmail:
           type: string
+          format: email
+          minLength: 1
+          maxLength: 254
         legendBody:
           type: string
+          minLength: 1
+          maxLength: 20000
     Prize:
       type: object
       properties:
         id:
-          type: number
+          type: integer
+          minimum: 1
         rankLabel:
           type: string
+          minLength: 1
+          maxLength: 100
         tierLabel:
           type: string
+          minLength: 1
+          maxLength: 100
         title:
           type: string
+          minLength: 1
+          maxLength: 200
         detail:
           type: string
+          maxLength: 5000
         isDraft:
           type: boolean
         sortOrder:
-          type: number
+          type: integer
+          minimum: 0
+          maximum: 100000
       required: [id, rankLabel, tierLabel, title, detail, isDraft, sortOrder]
     PrizeInput:
       type: object
       properties:
         rankLabel:
           type: string
+          minLength: 1
+          maxLength: 100
         tierLabel:
           type: string
+          minLength: 1
+          maxLength: 100
         title:
           type: string
+          minLength: 1
+          maxLength: 200
         detail:
           type: string
+          maxLength: 5000
         isDraft:
           type: boolean
         sortOrder:
-          type: number
+          type: integer
+          minimum: 0
+          maximum: 100000
       required: [rankLabel, tierLabel, title, detail, isDraft, sortOrder]
     PrizeListUpdate:
       type: object
       properties:
         prizes:
           type: array
+          maxItems: 100
           items:
             $ref: "#/components/schemas/PrizeInput"
       required: [prizes]
@@ -591,24 +919,34 @@ components:
       properties:
         terms:
           type: array
+          maxItems: 100
           items:
             type: string
+            minLength: 1
+            maxLength: 5000
       required: [terms]
     TermsUpdate:
       type: object
       properties:
         terms:
           type: array
+          maxItems: 100
           items:
             type: string
+            minLength: 1
+            maxLength: 5000
       required: [terms]
     Standings:
       type: object
       properties:
         updatedLabel:
           type: string
+          minLength: 1
+          maxLength: 200
         cadence:
           type: string
+          minLength: 1
+          maxLength: 200
         opensAt:
           type: string
           format: date-time
@@ -617,12 +955,19 @@ components:
           format: date-time
         contactEmail:
           type: string
+          format: email
+          minLength: 1
+          maxLength: 254
         legendBody:
           type: string
+          minLength: 1
+          maxLength: 20000
         consultantCount:
-          type: number
+          type: integer
+          minimum: 0
         agencyCount:
-          type: number
+          type: integer
+          minimum: 0
         tightestFight:
           oneOf:
             - $ref: "#/components/schemas/Fight"
@@ -633,6 +978,7 @@ components:
             - type: "null"
         packs:
           type: array
+          maxItems: 1000
           items:
             $ref: "#/components/schemas/Pack"
       required:
@@ -649,59 +995,85 @@ components:
         - packs
     Fight:
       type: object
+      description: The two closest rivals on the board right now.
       properties:
         a:
           type: string
+          minLength: 1
+          maxLength: 200
         b:
           type: string
+          minLength: 1
+          maxLength: 200
         km:
           type: number
+          minimum: 0
       required: [a, b, km]
     Climber:
       type: object
+      description: The consultant who climbed the most places since the previous snapshot.
       properties:
         name:
           type: string
+          minLength: 1
+          maxLength: 200
         places:
-          type: number
+          type: integer
+          minimum: 0
       required: [name, places]
     Pack:
       type: object
       properties:
         name:
           type: string
+          minLength: 1
+          maxLength: 200
         count:
-          type: number
+          type: integer
+          minimum: 0
         entries:
           type: array
+          maxItems: 1000
           items:
             $ref: "#/components/schemas/PublicEntry"
       required: [name, count, entries]
     PublicEntry:
       type: object
+      description: A public board row. Booking values are never part of any PublicEntry; only distances, positions and movement are serialised.
       properties:
         position:
-          type: number
+          type: integer
+          minimum: 1
         consultant:
           type: string
+          minLength: 1
+          maxLength: 200
         company:
           type: string
+          minLength: 1
+          maxLength: 200
         gapKm:
           type:
             - number
             - "null"
+          minimum: 0
         backKm:
           type: number
+          minimum: 0
         xPct:
           type: number
+          minimum: 0
+          maximum: 100
         movement:
-          type: number
+          type: integer
         isNew:
           type: boolean
         history:
           type: array
+          maxItems: 500
           items:
-            type: number
+            type: integer
+            minimum: 1
       required:
         - position
         - consultant
@@ -714,47 +1086,68 @@ components:
         - history
     RosterEntry:
       type: object
+      description: One consultant/agency pair with its confirmed booking value.
       properties:
         consultant:
           type: string
+          minLength: 1
+          maxLength: 200
         company:
           type: string
+          minLength: 1
+          maxLength: 200
         value:
           type: number
+          minimum: 0
+          maximum: 1000000000
       required: [consultant, company, value]
     RosterInput:
       type: object
       properties:
         label:
           type: string
+          minLength: 1
+          maxLength: 200
+          description: Reporting period or label for the published snapshot.
         entries:
           type: array
           minItems: 1
+          maxItems: 5000
           items:
             $ref: "#/components/schemas/RosterEntry"
       required: [label, entries]
     PreviewEntry:
       type: object
+      description: A computed preview row with the position the roster would produce.
       properties:
         position:
-          type: number
+          type: integer
+          minimum: 1
         consultant:
           type: string
+          minLength: 1
+          maxLength: 200
         company:
           type: string
+          minLength: 1
+          maxLength: 200
         value:
           type: number
+          minimum: 0
+          maximum: 1000000000
         gapKm:
           type:
             - number
             - "null"
+          minimum: 0
         movement:
-          type: number
+          type: integer
         isNew:
           type: boolean
       required: [position, consultant, company, value, gapKm, movement, isNew]
     Preview:
       type: object
+      description: Canonical result of a preview dry run.
       properties:
         entries:
           type: array
@@ -766,18 +1159,24 @@ components:
           type: array
           items:
             type: string
+            minLength: 1
+            maxLength: 200
       required: [entries, summary, dropped]
     PreviewSummary:
       type: object
       properties:
         consultantCount:
-          type: number
+          type: integer
+          minimum: 0
         newCount:
-          type: number
+          type: integer
+          minimum: 0
         droppedCount:
-          type: number
+          type: integer
+          minimum: 0
         changedCount:
-          type: number
+          type: integer
+          minimum: 0
       required: [consultantCount, newCount, droppedCount, changedCount]
     PublishInput:
       allOf:
@@ -792,16 +1191,22 @@ components:
           required: [confirmDropped]
     PublishResult:
       type: object
+      description: Canonical summary of a newly-published snapshot.
       properties:
         id:
-          type: number
+          type: integer
+          minimum: 1
         label:
           type: string
+          minLength: 1
+          maxLength: 200
         publishedAt:
           type: string
           format: date-time
         publicUrl:
           type: string
+          minLength: 1
+          maxLength: 2048
       required: [id, label, publishedAt, publicUrl]
     RevertSnapshotInput:
       type: object
@@ -809,52 +1214,74 @@ components:
         reason:
           type: string
           minLength: 12
+          maxLength: 2000
           description: Why this revert is happening. Recorded in the audit log.
       required: [reason]
     RevertResult:
       type: object
+      description: Canonical summary of the immutable revert snapshot created by a revert.
       properties:
         id:
-          type: number
+          type: integer
+          minimum: 1
         label:
           type: string
+          minLength: 1
+          maxLength: 200
         publishedAt:
           type: string
           format: date-time
         publicUrl:
           type: string
+          minLength: 1
+          maxLength: 2048
       required: [id, label, publishedAt, publicUrl]
     SnapshotSummary:
       type: object
+      description: A publish history row. Reverts are immutable clones and never mutate the referenced snapshot.
       properties:
         id:
-          type: number
+          type: integer
+          minimum: 1
         label:
           type: string
+          minLength: 1
+          maxLength: 200
         publishedAt:
           type: string
           format: date-time
         entryCount:
-          type: number
+          type: integer
+          minimum: 0
         isLive:
           type: boolean
         importId:
-          type: number
-          nullable: true
+          type:
+            - integer
+            - "null"
+          minimum: 1
         restoredFromSnapshotId:
-          type: number
-          nullable: true
+          type:
+            - integer
+            - "null"
+          minimum: 1
           description: When non-null this snapshot is the immutable result of a revert of the referenced snapshot.
         createdBy:
           type: string
+          minLength: 1
+          maxLength: 200
       required: [id, label, publishedAt, entryCount, isLive, importId, restoredFromSnapshotId, createdBy]
     ImportIssue:
       type: object
       properties:
         code:
           type: string
+          minLength: 1
+          maxLength: 100
         message:
           type: string
+          minLength: 1
+          maxLength: 500
         level:
           type: string
           enum: [error, warning]
@@ -864,21 +1291,29 @@ components:
       type: object
       properties:
         id:
-          type: number
+          type: integer
+          minimum: 1
         rowNumber:
-          type: number
+          type: integer
+          minimum: 1
         consultant:
           type:
             - string
             - "null"
+          minLength: 1
+          maxLength: 200
         company:
           type:
             - string
             - "null"
+          minLength: 1
+          maxLength: 200
         value:
           type:
             - number
             - "null"
+          minimum: 0
+          maximum: 1000000000
         status:
           type: string
           enum: [valid, error, rejected]
@@ -893,20 +1328,27 @@ components:
         isNew:
           type: boolean
         movement:
-          type: number
+          type: integer
         position:
           type:
-            - number
+            - integer
             - "null"
+          minimum: 1
         correctedFrom:
           type: object
           properties:
             consultant:
               type: string
+              minLength: 1
+              maxLength: 200
             company:
               type: string
+              minLength: 1
+              maxLength: 200
             value:
               type: number
+              minimum: 0
+              maximum: 1000000000
           required: []
       required:
         - id
@@ -925,28 +1367,35 @@ components:
       type: object
       properties:
         id:
-          type: number
+          type: integer
+          minimum: 1
         sourceFilename:
           type:
             - string
             - "null"
+          maxLength: 255
         reportingPeriod:
           type:
             - string
             - "null"
+          maxLength: 200
         status:
           type: string
+          enum: [pending_review, published]
         rowCount:
-          type: number
+          type: integer
+          minimum: 0
         errorCount:
-          type: number
+          type: integer
+          minimum: 0
         importedAt:
           type: string
           format: date-time
         publishedSnapshotId:
           type:
-            - number
+            - integer
             - "null"
+          minimum: 1
       required:
         - id
         - sourceFilename
@@ -960,19 +1409,26 @@ components:
       type: object
       properties:
         total:
-          type: number
+          type: integer
+          minimum: 0
         valid:
-          type: number
+          type: integer
+          minimum: 0
         error:
-          type: number
+          type: integer
+          minimum: 0
         rejected:
-          type: number
+          type: integer
+          minimum: 0
         newCount:
-          type: number
+          type: integer
+          minimum: 0
         droppedCount:
-          type: number
+          type: integer
+          minimum: 0
         changedCount:
-          type: number
+          type: integer
+          minimum: 0
         publishable:
           type: boolean
       required:
@@ -986,6 +1442,7 @@ components:
         - publishable
     ImportReport:
       type: object
+      description: Canonical validation report returned by every import endpoint, including the row-correction mutation so clients always see the fresh state.
       properties:
         importInfo:
           $ref: "#/components/schemas/ImportInfo"
@@ -999,6 +1456,8 @@ components:
           type: array
           items:
             type: string
+            minLength: 1
+            maxLength: 200
         rows:
           type: array
           items:
@@ -1008,36 +1467,46 @@ components:
       type: object
       properties:
         id:
-          type: number
+          type: integer
+          minimum: 1
         sourceFilename:
           type:
             - string
             - "null"
+          maxLength: 255
         reportingPeriod:
           type:
             - string
             - "null"
+          maxLength: 200
         status:
           type: string
+          enum: [pending_review, published]
         rowCount:
-          type: number
+          type: integer
+          minimum: 0
         errorCount:
-          type: number
+          type: integer
+          minimum: 0
         validCount:
-          type: number
+          type: integer
+          minimum: 0
         rejectedCount:
-          type: number
+          type: integer
+          minimum: 0
         importedAt:
           type: string
           format: date-time
         publishedSnapshotId:
           type:
-            - number
+            - integer
             - "null"
+          minimum: 1
         publishedLabel:
           type:
             - string
             - "null"
+          maxLength: 200
       required:
         - id
         - sourceFilename
@@ -1056,18 +1525,27 @@ components:
         file:
           type: string
           format: binary
+          description: CSV roster upload, quote-aware with a header row.
         reportingPeriod:
           type: string
+          maxLength: 200
       required: [file]
     ImportRowUpdate:
       type: object
+      description: Partial row correction. When consultant/company are supplied they must be non-empty; value, when supplied, must be non-negative.
       properties:
         consultant:
           type: string
+          minLength: 1
+          maxLength: 200
         company:
           type: string
+          minLength: 1
+          maxLength: 200
         value:
           type: number
+          minimum: 0
+          maximum: 1000000000
         rejected:
           type: boolean
     ImportPublishInput:
@@ -1079,4 +1557,51 @@ components:
           type: boolean
           description: Required to publish while the competition window is closed.
       required: [confirmDropped]
-
+    AuditEntry:
+      type: object
+      description: One entry in the admin audit trail.
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        actor:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Actor who performed the action in the admin desk.
+        action:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Machine-actionable action name, e.g. update_settings, publish_snapshot, revert_snapshot.
+        entityType:
+          type: string
+          minLength: 1
+          maxLength: 100
+        entityId:
+          type:
+            - integer
+            - "null"
+          minimum: 1
+        before:
+          type:
+            - object
+            - "null"
+          additionalProperties: true
+          description: State of the entity before the action, or null when not recorded.
+        after:
+          type:
+            - object
+            - "null"
+          additionalProperties: true
+          description: State of the entity after the action, or null when not recorded.
+        reason:
+          type:
+            - string
+            - "null"
+          maxLength: 2000
+          description: Human-supplied reason for the action, e.g. the revert justification.
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, actor, action, entityType, entityId, before, after, reason, createdAt]

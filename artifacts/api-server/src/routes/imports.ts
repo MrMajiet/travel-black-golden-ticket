@@ -23,7 +23,7 @@ import {
   type ImportRow,
 } from "@workspace/db";
 import { competitionWindowMessage, getSettings, isoDateLabel } from "../lib/competition";
-import { requireAdmin } from "../lib/admin-auth";
+import { requireAdmin, requireAdminCsrf } from "../lib/admin-auth";
 import {
   MAX_UPLOAD_BYTES,
   analyzeRow,
@@ -174,7 +174,7 @@ async function rebuildReport(importRow: Import): Promise<ImportReportDto> {
   };
 }
 
-router.post("/admin/imports", requireAdmin, upload.single("file"), async (req, res): Promise<void> => {
+router.post("/admin/imports", requireAdminCsrf, upload.single("file"), async (req, res): Promise<void> => {
   if (!req.file) {
     res.status(400).json({ error: "A CSV file is required." });
     return;
@@ -300,7 +300,7 @@ router.get("/admin/imports/:id", requireAdmin, async (req, res): Promise<void> =
   res.json(result);
 });
 
-router.patch("/admin/imports/:id/rows/:rowId", requireAdmin, async (req, res): Promise<void> => {
+router.patch("/admin/imports/:id/rows/:rowId", requireAdminCsrf, async (req, res): Promise<void> => {
   const params = UpdateImportRowParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
@@ -410,7 +410,7 @@ router.patch("/admin/imports/:id/rows/:rowId", requireAdmin, async (req, res): P
   res.json(result);
 });
 
-router.post("/admin/imports/:id/publish", requireAdmin, async (req, res): Promise<void> => {
+router.post("/admin/imports/:id/publish", requireAdminCsrf, async (req, res): Promise<void> => {
   const params = PublishImportParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });

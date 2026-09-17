@@ -4,6 +4,7 @@ import multer from "multer";
 import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
+import { corsOrigins } from "./lib/config";
 
 const app: Express = express();
 
@@ -26,7 +27,18 @@ app.use(
     },
   }),
 );
-app.use(cors());
+
+const allowedOrigins = corsOrigins();
+app.use(
+  cors({
+    origin: allowedOrigins.length > 0 ? allowedOrigins : false,
+    credentials: true,
+    methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS", "HEAD"],
+    allowedHeaders: ["Content-Type", "X-CSRF-Token", "Accept"],
+    maxAge: 86400,
+  }),
+);
+
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 

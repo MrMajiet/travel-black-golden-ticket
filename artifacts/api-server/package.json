@@ -8,7 +8,7 @@
     "build": "node ./build.mjs",
     "start": "node --enable-source-maps ./dist/index.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --test test/public-standings.test.mjs test/phase6-publishing.test.mjs"
+    "test": "node --test --test-concurrency=1 test/public-standings.test.mjs test/phase6-publishing.test.mjs test/phase8-contract.test.mjs test/phase7-security.test.mjs test/zz-rate-limit.test.mjs"
   },
 "dependencies": {
     "@workspace/api-zod": "workspace:*",

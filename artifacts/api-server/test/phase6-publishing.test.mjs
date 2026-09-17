@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";
+﻿import assert from "node:assert/strict";
 import test from "node:test";
 
 // Phase 6 invariants: publishing/snapshots/reverts hardening.
@@ -17,15 +17,20 @@ async function login() {
   assert.equal(response.status, 200, `login should succeed, got ${response.status}`);
   const setCookie = response.headers.get("set-cookie");
   assert.ok(setCookie, "login should set a session cookie");
-  return setCookie.split(";")[0];
+  const body = await response.json();
+  const csrfToken = typeof body.csrfToken === "string" ? body.csrfToken : null;
+  assert.ok(csrfToken, "login should return a CSRF token for authenticated mutations");
+  return { cookie: setCookie.split(";")[0], csrfToken };
 }
 
-async function adminJson(cookie, path, init = {}) {
+async function adminJson(session, path, init = {}) {
+  const method = init.method ?? "GET";
   const response = await fetch(`${baseUrl}${path}`, {
     ...init,
     headers: {
       ...(init.body ? { "content-type": "application/json" } : {}),
-      cookie,
+      cookie: session.cookie,
+      ...(method !== "GET" ? { "x-csrf-token": session.csrfToken } : {}),
       ...(init.headers ?? {}),
     },
   });
@@ -44,8 +49,8 @@ function post(payload) {
 }
 
 test("exactly one live snapshot with source provenance", async () => {
-  const cookie = await login();
-  const { status, body } = await adminJson(cookie, "/api/admin/snapshots");
+  const session = await login();
+  const { status, body } = await adminJson(session, "/api/admin/snapshots");
   assert.equal(status, 200);
   const snapshots = body;
   assert.ok(snapshots.length > 0, "expected at least one historical snapshot");
@@ -61,30 +66,30 @@ test("exactly one live snapshot with source provenance", async () => {
 });
 
 test("reverting requires a reason of at least 12 characters", async () => {
-  const cookie = await login();
-  const { status: listStatus, body } = await adminJson(cookie, "/api/admin/snapshots");
+  const session = await login();
+  const { status: listStatus, body } = await adminJson(session, "/api/admin/snapshots");
   assert.equal(listStatus, 200);
   const snapshots = body;
   const target = snapshots.find((snapshot) => snapshot.isLive !== true && Number(snapshot.entryCount) > 0);
   assert.ok(target, "expected a non-live snapshot with entries to test the revert gate against");
   const targetId = Number(target.id);
 
-  const { status: noReason } = await adminJson(cookie, `/api/admin/revert/${targetId}`, post({}));
+  const { status: noReason } = await adminJson(session, `/api/admin/revert/${targetId}`, post({}));
   assert.equal(noReason, 400, "revert without a reason must be rejected");
 
-  const { status: shortReason } = await adminJson(cookie, `/api/admin/revert/${targetId}`, post({ reason: "too short" }));
+  const { status: shortReason } = await adminJson(session, `/api/admin/revert/${targetId}`, post({ reason: "too short" }));
   assert.equal(shortReason, 400, "revert with a short reason must be rejected");
 });
 
 test("reverting a live snapshot is rejected", async () => {
-  const cookie = await login();
-  const { status: listStatus, body } = await adminJson(cookie, "/api/admin/snapshots");
+  const session = await login();
+  const { status: listStatus, body } = await adminJson(session, "/api/admin/snapshots");
   assert.equal(listStatus, 200);
   const snapshots = body;
   const live = snapshots.find((snapshot) => snapshot.isLive === true);
   assert.ok(live, "expected a live snapshot");
 
-  const { status, body: errorBody } = await adminJson(cookie, `/api/admin/revert/${Number(live.id)}`, post({ reason: "Checking that reverting the live snapshot is rejected." }));
+  const { status, body: errorBody } = await adminJson(session, `/api/admin/revert/${Number(live.id)}`, post({ reason: "Checking that reverting the live snapshot is rejected." }));
   assert.equal(status, 400);
   assert.match(typeof errorBody === "string" ? errorBody : JSON.stringify(errorBody), /already live/);
 });

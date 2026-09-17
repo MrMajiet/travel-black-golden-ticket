@@ -3,6 +3,7 @@ import { Router, type IRouter } from "express";
 import {
   AdminLoginBody,
   AdminLoginResponse,
+  GetAdminAuditResponse,
   GetAdminPrizesResponse,
   GetAdminSessionResponse,
   GetAdminSettingsResponse,
@@ -24,6 +25,7 @@ import {
 } from "@workspace/api-zod";
 import {
   db,
+  adminAuditLogsTable,
   entriesTable,
   importRowsTable,
   importsTable,
@@ -37,25 +39,45 @@ import {
   upsertRosterIdentity,
 } from "@workspace/db";
 import { competitionWindowMessage, computePreview, getSettings, isoDateLabel } from "../lib/competition";
-import { isAdminSession, loginAdmin, logoutAdmin, requireAdmin } from "../lib/admin-auth";
+import { csrfTokenFor } from "../lib/config";
+import {
+  csrfTokenFromSession,
+  isAdminSession,
+  loginAdmin,
+  logoutAdmin,
+  requireAdmin,
+  requireAdminCsrf,
+} from "../lib/admin-auth";
 
 const router: IRouter = Router();
 
 router.get("/admin/session", (req, res): void => {
-  res.json(GetAdminSessionResponse.parse({ authenticated: isAdminSession(req) }));
+  const authenticated = isAdminSession(req);
+  res.json(
+    GetAdminSessionResponse.parse({
+      authenticated,
+      csrfToken: authenticated ? (csrfTokenFromSession(req) ?? undefined) : undefined,
+    }),
+  );
 });
 
-router.post("/admin/login", (req, res): void => {
+router.post("/admin/login", async (req, res): Promise<void> => {
   const parsed = AdminLoginBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Password is required." });
     return;
   }
-  if (!loginAdmin(req, res)) return;
-  res.json(AdminLoginResponse.parse({ authenticated: true }));
+  const payload = await loginAdmin(req, res);
+  if (!payload) return;
+  res.json(
+    AdminLoginResponse.parse({
+      authenticated: true,
+      csrfToken: csrfTokenFor(payload),
+    }),
+  );
 });
 
-router.post("/admin/logout", (req, res): void => {
+router.post("/admin/logout", requireAdminCsrf, (req, res): void => {
   logoutAdmin(req, res);
 });
 
@@ -75,13 +97,26 @@ router.get("/admin/settings", requireAdmin, async (_req, res): Promise<void> => 
   );
 });
 
-router.patch("/admin/settings", requireAdmin, async (req, res): Promise<void> => {
+router.patch("/admin/settings", requireAdminCsrf, async (req, res): Promise<void> => {
   const parsed = UpdateAdminSettingsBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
     return;
   }
   const data = parsed.data;
+  if (data.opensAt !== undefined || data.closesAt !== undefined) {
+    const [current] = await db.select().from(settingsTable).where(eq(settingsTable.id, 1));
+    if (!current) {
+      res.status(404).json({ error: "Settings not found" });
+      return;
+    }
+    const opensAt = data.opensAt ?? current.opensAt;
+    const closesAt = data.closesAt ?? current.closesAt;
+    if (closesAt <= opensAt) {
+      res.status(400).json({ error: "closesAt must be strictly after opensAt." });
+      return;
+    }
+  }
   const [settings] = await db
     .update(settingsTable)
     .set({
@@ -138,7 +173,7 @@ router.get("/admin/prizes", requireAdmin, async (_req, res): Promise<void> => {
   res.json(GetAdminPrizesResponse.parse(prizes));
 });
 
-router.patch("/admin/prizes", requireAdmin, async (req, res): Promise<void> => {
+router.patch("/admin/prizes", requireAdminCsrf, async (req, res): Promise<void> => {
   const parsed = UpdateAdminPrizesBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
@@ -159,7 +194,7 @@ router.get("/admin/terms", requireAdmin, async (_req, res): Promise<void> => {
   res.json(GetAdminTermsResponse.parse({ terms: settings.terms }));
 });
 
-router.patch("/admin/terms", requireAdmin, async (req, res): Promise<void> => {
+router.patch("/admin/terms", requireAdminCsrf, async (req, res): Promise<void> => {
   const parsed = UpdateAdminTermsBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
@@ -173,7 +208,7 @@ router.patch("/admin/terms", requireAdmin, async (req, res): Promise<void> => {
   res.json(UpdateAdminTermsResponse.parse({ terms: settings?.terms ?? [] }));
 });
 
-router.post("/admin/preview", requireAdmin, async (req, res): Promise<void> => {
+router.post("/admin/preview", requireAdminCsrf, async (req, res): Promise<void> => {
   const parsed = PreviewStandingsBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
@@ -184,7 +219,7 @@ router.post("/admin/preview", requireAdmin, async (req, res): Promise<void> => {
   res.json(PreviewStandingsResponse.parse(preview));
 });
 
-router.post("/admin/publish", requireAdmin, async (req, res): Promise<void> => {
+router.post("/admin/publish", requireAdminCsrf, async (req, res): Promise<void> => {
   const parsed = PublishStandingsBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
@@ -334,7 +369,7 @@ router.get("/admin/snapshots", requireAdmin, async (_req, res): Promise<void> =>
   res.json(GetAdminSnapshotsResponse.parse(result));
 });
 
-router.post("/admin/revert/:id", requireAdmin, async (req, res): Promise<void> => {
+router.post("/admin/revert/:id", requireAdminCsrf, async (req, res): Promise<void> => {
   const params = RevertSnapshotParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
@@ -417,6 +452,28 @@ router.post("/admin/revert/:id", requireAdmin, async (req, res): Promise<void> =
       publicUrl: "/",
     }),
   );
+});
+
+router.get("/admin/audit", requireAdmin, async (req, res): Promise<void> => {
+  const rawLimit = Number(req.query.limit ?? 100);
+  const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(Math.trunc(rawLimit), 1), 500) : 100;
+  const rows = await db
+    .select()
+    .from(adminAuditLogsTable)
+    .orderBy(desc(adminAuditLogsTable.createdAt))
+    .limit(limit);
+  const result = rows.map((row) => ({
+    id: row.id,
+    actor: row.actor,
+    action: row.action,
+    entityType: row.entityType,
+    entityId: row.entityId,
+    before: Object.keys(row.before as object).length > 0 ? row.before : null,
+    after: Object.keys(row.after as object).length > 0 ? row.after : null,
+    reason: row.reason,
+    createdAt: row.createdAt,
+  }));
+  res.json(GetAdminAuditResponse.parse(result));
 });
 
 export default router;
