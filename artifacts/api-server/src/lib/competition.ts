@@ -118,11 +118,20 @@ export async function computePreview(roster: RosterRow[], settings: Settings): P
   };
 }
 
-export function packName(index: number, count: number, total: number, gapKm: number | null): string {
-  if (total === 1) return "All square";
-  if (count === 1) return index === 0 ? "Out on their own" : "Running alone";
-  if (index === total - count) return "The back of the field";
-  return ["The lead pack", "The chasing pack", "The midfield", "The chase group", "Still in the hunt", "Running together"][index] ?? "Running together";
+// The field is grouped into fixed position tiers instead of distance packs:
+// the leader stands alone, then the rest of the podium, the top ten and
+// everyone behind. Entries must already be sorted by position ascending.
+export function buildTierPacks<T extends { position: number }>(entries: T[]): Array<{ name: string; entries: T[] }> {
+  const packs: Array<{ name: string; entries: T[] }> = [];
+  if (entries.length === 0) return packs;
+  packs.push({ name: "Out on their own", entries: [entries[0]] });
+  const podium = entries.slice(1, 3);
+  if (podium.length > 0) packs.push({ name: "Top 3", entries: podium });
+  const topTen = entries.slice(3, 10);
+  if (topTen.length > 0) packs.push({ name: "Top 10", entries: topTen });
+  const rest = entries.slice(10);
+  if (rest.length > 0) packs.push({ name: "The rest of the field", entries: rest });
+  return packs;
 }
 
 export function isoDateLabel(value: Date): string {

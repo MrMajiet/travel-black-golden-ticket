@@ -3,11 +3,11 @@ import { asc, eq } from "drizzle-orm";
 import { GetContactResponse, GetPrizesResponse, GetStandingsResponse, GetTermsResponse } from "@workspace/api-zod";
 import { db, entriesTable, prizesTable, snapshotsTable } from "@workspace/db";
 import {
+  buildTierPacks,
   getLiveSnapshot,
   getPreviousSnapshots,
   getSettings,
   isoDateLabel,
-  packName,
   publicEntry,
 } from "../lib/competition";
 
@@ -73,17 +73,9 @@ router.get("/standings", async (req, res): Promise<void> => {
       history,
     };
   });
-  const packGroups: Array<typeof entriesWithExtras> = [];
-  let current: typeof entriesWithExtras = [];
-  for (const entry of entriesWithExtras) {
-    if (current.length === 0 || entry.gapKm === null || entry.gapKm <= settings.packKm) {
-      current.push(entry);
-    } else {
-      packGroups.push(current);
-      current = [entry];
-    }
-  }
-  if (current.length > 0) packGroups.push(current);
+  const packGroups = spread === 0
+    ? [{ name: "All square", entries: entriesWithExtras }]
+    : buildTierPacks(entriesWithExtras);
 
   const tightest = entriesWithExtras.slice(1).reduce<{ a: string; b: string; km: number } | null>((best, entry, index) => {
     const km = entry.gapKm ?? 0;
@@ -95,10 +87,10 @@ router.get("/standings", async (req, res): Promise<void> => {
       ? { name: entry.consultant, places: entry.movement }
       : best;
   }, null);
-  const packs = packGroups.map((group, index) => ({
-    name: spread === 0 ? "All square" : packName(index, group.length, entriesWithExtras.length, group[0]?.gapKm ?? null),
-    count: group.length,
-    entries: group.map((entry) => publicEntry(entry, { backKm: entry.backKm, xPct: entry.xPct, history: entry.history })),
+  const packs = packGroups.map((group) => ({
+    name: group.name,
+    count: group.entries.length,
+    entries: group.entries.map((entry) => publicEntry(entry, { backKm: entry.backKm, xPct: entry.xPct, history: entry.history })),
   }));
   res.json(
     GetStandingsResponse.parse({
