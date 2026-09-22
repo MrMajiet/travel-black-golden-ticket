@@ -254,9 +254,9 @@ function PublicNav() {
         backdropFilter: solid ? 'blur(14px)' : 'none',
       }}
     >
-      <div className="mx-auto flex max-w-[1400px] items-center justify-between px-6 py-4 lg:px-12">
+      <div className="relative mx-auto flex max-w-[1400px] items-center justify-between px-6 py-4 lg:px-12">
         <MarkInline />
-        <nav className="hidden items-center gap-8 md:flex">
+        <nav className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-8 md:flex">
           {[['#standings', 'Standings'], ['#prizes', 'Prizes'], ['#terms', 'Terms']].map(([href, label]) => (
             <a key={href} data-testid={`link-${label.toLowerCase()}`} href={href} className="eyebrow eyebrow-quiet tb-navlink">{label}</a>
           ))}
