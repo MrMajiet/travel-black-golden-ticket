@@ -72,13 +72,15 @@ export async function upsertAgency(
   name: string,
 ): Promise<{ id: number; name: string }> {
   const trimmed = name.trim();
-  const [existing] = await tx.select().from(agenciesTable).where(eq(agenciesTable.name, trimmed));
-  if (existing) return { id: existing.id, name: existing.name };
   const [created] = await tx
     .insert(agenciesTable)
     .values({ name: trimmed, slug: slugify(trimmed) })
+    .onConflictDoNothing({ target: agenciesTable.name })
     .returning({ id: agenciesTable.id, name: agenciesTable.name });
-  return { id: created.id, name: created.name };
+  if (created) return { id: created.id, name: created.name };
+  const [existing] = await tx.select().from(agenciesTable).where(eq(agenciesTable.name, trimmed));
+  if (existing) return { id: existing.id, name: existing.name };
+  throw new Error(`Could not resolve agency "${trimmed}" after insert`);
 }
 
 export async function upsertConsultant(

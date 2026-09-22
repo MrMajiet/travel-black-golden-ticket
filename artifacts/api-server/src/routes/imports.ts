@@ -26,6 +26,7 @@ import { competitionWindowMessage, getSettings, isoDateLabel } from "../lib/comp
 import { requireAdmin, requireAdminCsrf } from "../lib/admin-auth";
 import {
   MAX_UPLOAD_BYTES,
+  aggregateRows,
   analyzeRow,
   buildPreviewExtras,
   buildReportSummary,
@@ -188,7 +189,8 @@ router.post("/admin/imports", requireAdminCsrf, upload.single("file"), async (re
   const dataRows = parsed.rows.filter(
     (row) => row.consultant.trim() !== "" || row.company.trim() !== "" || row.valueRaw.trim() !== "",
   );
-  const acceptedValues = dataRows
+  const rosterRows = aggregateRows(dataRows);
+  const acceptedValues = rosterRows
     .map((row) => ({
       consultant: row.consultant.trim(),
       company: row.company.trim(),
@@ -200,7 +202,7 @@ router.post("/admin/imports", requireAdminCsrf, upload.single("file"), async (re
 
   const report = validateReport(
     {
-      rows: dataRows,
+      rows: rosterRows,
       missingHeaders: parsed.missingHeaders,
       extraColumns: parsed.extraColumns,
       rawErrors: parsed.rawErrors,

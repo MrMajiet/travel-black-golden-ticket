@@ -16,9 +16,9 @@ export const MAX_ROWS = 2000;
 export const MAX_REPORTING_PERIOD_LENGTH = 120;
 
 const HEADER_ALIASES: Record<string, string[]> = {
-  consultant: ["consultant", "consultant name", "name", "advisor"],
-  company: ["company", "agency", "agency company", "company name", "agency name"],
-  value: ["value", "booking value", "booking", "rev", "revenue"],
+  consultant: ["consult", "consultant", "consultant name", "advisor"],
+  company: ["agent", "agency", "agency company", "company", "company name", "agency name"],
+  value: ["cost", "value", "booking value", "booking", "rev", "revenue"],
 };
 
 type NormalizedRecord = {
@@ -89,6 +89,41 @@ export function parseCsv(text: string): ParsedCsv {
   }
 
   return { rows, missingHeaders, extraColumns, rawErrors, tooManyRows };
+}
+
+// A bookings schedule has one line per service item, so the same consultant and
+// agency repeats many times. Aggregation collapses those lines into a single
+// roster row holding the summed booking value, which is what the leaderboard
+// consumes. Invalid values are preserved verbatim so the review flags them
+// instead of silently dropping the money.
+export function aggregateRows(rows: NormalizedRecord[]): NormalizedRecord[] {
+  const groups = new Map<string, { consultant: string; company: string; parts: string[] }>();
+  for (const row of rows) {
+    const consultant = row.consultant.trim();
+    const company = row.company.trim();
+    const key = `${consultant.toLowerCase()}\u0000${company.toLowerCase()}`;
+    const existing = groups.get(key);
+    if (existing) existing.parts.push(row.valueRaw);
+    else groups.set(key, { consultant, company, parts: [row.valueRaw] });
+  }
+
+  const result: NormalizedRecord[] = [];
+  for (const group of groups.values()) {
+    let sum = 0;
+    let invalidRaw: string | null = null;
+    for (const raw of group.parts) {
+      const parsed = parseValue(raw);
+      if (parsed.issue) invalidRaw ??= raw;
+      else sum += parsed.value ?? 0;
+    }
+    result.push({
+      consultant: group.consultant,
+      company: group.company,
+      valueRaw: invalidRaw === null ? String(sum) : invalidRaw,
+      record: {},
+    });
+  }
+  return result;
 }
 
 export type IdentityMaps = {
