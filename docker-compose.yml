@@ -2,15 +2,15 @@ services:
   db:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: travel_black
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your .env}
+      POSTGRES_DB: ${POSTGRES_DB:-travel_black}
     ports:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d travel_black"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-travel_black}"]
       interval: 3s
       timeout: 3s
       retries: 20
@@ -20,11 +20,11 @@ services:
       context: .
       dockerfile: Dockerfile
     environment:
-      NODE_ENV: development
+      NODE_ENV: ${NODE_ENV:-development}
       PORT: 5000
-      DATABASE_URL: postgres://postgres:postgres@db:5432/travel_black
-      ADMIN_PASSWORD: change-me-please
-      SESSION_SECRET: change-me-please
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in your .env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in your .env}
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in your .env}
     ports:
       - "5000:5000"
     depends_on:

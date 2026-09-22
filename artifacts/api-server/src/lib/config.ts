@@ -144,3 +144,12 @@ export function rateLimitWindowMs(): number {
   }
   return isProduction() ? 15 * 60 * 1000 : 5 * 1000;
 }
+
+// Number of proxy hops to trust in front of the API (e.g. the platform's own
+// reverse proxy / load balancer). Used for correct client IPs behind proxies.
+export function trustProxyHops(): number {
+  const raw = process.env.TRUST_PROXY;
+  if (!raw) return isProduction() ? 1 : 0;
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;
+}

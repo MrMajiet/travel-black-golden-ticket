@@ -1482,7 +1482,6 @@ function SettingsPanel() {
   };
   const helper: Record<string, string> = {
     routeKm: 'Route length sets how spread out the field feels. Shorter bunches everyone together and keeps the back of the field feeling in the race. Longer stretches it and makes the leaders look untouchable.',
-    packKm: 'Pack distance decides how close two consultants must be to be drawn as one group. Widen it and more people see themselves inside a fight.',
   };
 
   return (
@@ -1490,7 +1489,7 @@ function SettingsPanel() {
       <p className="eyebrow">Board configuration</p>
       <p className="mt-3 text-sm leading-relaxed" style={{ color: 'var(--pearl-dim)' }}>These settings shape the public board without exposing any commercial data.</p>
       <div className="mt-8 grid gap-5 sm:grid-cols-2">
-        {([['routeKm', 'Route distance (km)'], ['packKm', 'Pack distance (km)'], ['cadence', 'Update cadence'], ['updatedLabel', 'Visible update label'], ['opensAt', 'Competition opens'], ['closesAt', 'Competition closes'], ['contactEmail', 'Contact email']] as const).map(([key, label]) => (
+        {([['routeKm', 'Route distance (km)'], ['cadence', 'Update cadence'], ['updatedLabel', 'Visible update label'], ['opensAt', 'Competition opens'], ['closesAt', 'Competition closes'], ['contactEmail', 'Contact email']] as const).map(([key, label]) => (
           <label className="block" key={key}>
             <span className="tb-cap">{label}</span>
             <input

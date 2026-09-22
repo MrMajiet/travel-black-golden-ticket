@@ -110,7 +110,11 @@ router.get("/standings", async (req, res): Promise<void> => {
 });
 
 router.get("/prizes", async (_req, res): Promise<void> => {
-  const prizes = await db.select().from(prizesTable).orderBy(asc(prizesTable.sortOrder));
+  const prizes = await db
+    .select()
+    .from(prizesTable)
+    .where(eq(prizesTable.isDraft, false))
+    .orderBy(asc(prizesTable.sortOrder));
   res.json(GetPrizesResponse.parse(prizes));
 });
 

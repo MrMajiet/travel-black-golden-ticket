@@ -2,11 +2,30 @@ import express, { type Express } from "express";
 import cors from "cors";
 import multer from "multer";
 import pinoHttp from "pino-http";
+import { existsSync, statSync } from "node:fs";
+import path from "node:path";
 import router from "./routes";
 import { logger } from "./lib/logger";
-import { corsOrigins } from "./lib/config";
+import { corsOrigins, isProduction, trustProxyHops } from "./lib/config";
 
 const app: Express = express();
+
+// Trust the proxy hops configured outside the container so that secure cookies
+// and client-IP rate limiting work correctly behind a load balancer / proxy.
+app.set("trust proxy", trustProxyHops());
+
+// Baseline security headers. A full CSP is intentionally omitted for now; the
+// site is a single-origin static app with no third-party assets, so the core
+// protections below cover the practical risks.
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  if (isProduction()) {
+    res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  }
+  next();
+});
 
 app.use(
   pinoHttp({
@@ -43,6 +62,21 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 app.use("/api", router);
+
+// Serve the built single-page application from the same origin. The path is
+// resolved relative to the bundled output directory (dist/index.mjs) and can
+// be overridden via WEB_DIST_DIR. In development the Vite server owns the
+// frontend, so this is skipped when the build directory is absent.
+const bundleDir = (globalThis as { __dirname?: string }).__dirname ?? process.cwd();
+const webDistDir = process.env.WEB_DIST_DIR ?? path.resolve(bundleDir, "public");
+const indexHtml = path.join(webDistDir, "index.html");
+const hasWebBuild = existsSync(indexHtml) && statSync(indexHtml).isFile();
+if (hasWebBuild) {
+  app.use(express.static(webDistDir, { index: false, maxAge: "1h", immutable: true }));
+  app.get(/^\/(?!api\/).*/, (_req, res) => {
+    res.sendFile(indexHtml);
+  });
+}
 
 app.use(
   (err: Error, _req: express.Request, res: express.Response, next: express.NextFunction): void => {
