@@ -839,10 +839,10 @@ function StandingsTable({ standings }: { standings: Standings }) {
           </button>
           {guideOpen && (
             <ul id="list-read-the-board" className="tb-guide mt-3 max-w-[64ch] list-disc space-y-1 pl-5 text-[13px] leading-relaxed" style={{ color: 'var(--pearl-dim)' }}>
-              <li>No booking values appear anywhere on this page, not yours and not anyone else's.</li>
-              <li>Your marker sits on the road according to how far you are from the consultant out front.</li>
-              <li>The figure on the right is the distance to the one place directly ahead of you.</li>
+              <li>Front: Your marker sits on the road according to how far you are from the consultant out front.</li>
+              <li>Behind: How many km's behind you are to the person infront of you.</li>
               <li>Where markers bunch together, that stretch of road is a real fight.</li>
+              <li>No booking values appear anywhere on this page, not yours and not anyone else's.</li>
             </ul>
           )}
         </div>

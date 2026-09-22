@@ -529,10 +529,10 @@
   font-size: 0.6875rem;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: var(--pearl-faint);
+  color: var(--gold-400);
 }
 .tb-scale { position: relative; height: 1rem; }
-.tb-scale > span { position: absolute; top: 0; font-family: var(--app-font-mono); font-size: 0.6875rem; color: var(--pearl-faint); white-space: nowrap; }
+.tb-scale > span { position: absolute; top: 0; font-family: var(--app-font-mono); font-size: 0.6875rem; color: var(--gold-400); white-space: nowrap; }
 .tb-scale .l { left: 0; }
 .tb-scale .r { right: 0; }
 
@@ -741,7 +741,7 @@
   box-shadow: 0 0 0 7px rgba(234, 194, 83, 0.16), 0 0 30px var(--glow);
 }
 
-.tb-gap { font-family: var(--app-font-mono); font-size: 0.8125rem; color: var(--pearl-faint); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tb-gap { font-family: var(--app-font-mono); font-size: 0.8125rem; color: var(--gold-300); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tb-gap.is-tight { color: var(--gold-200); }
 .tb-row.is-hit { background: var(--wash); padding-left: 0.5rem; }
 .tb-row.is-hit .tb-name { color: var(--gold-200); }
