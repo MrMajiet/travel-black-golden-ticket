@@ -43,7 +43,7 @@ import {
   type Settings,
   type Standings,
 } from '@workspace/api-client-react';
-import { ArrowDown, ArrowUp, Check, CircleAlert, FileText, History, KeyRound, LockKeyhole, LogOut, Minus, RotateCcw, Save, SearchX, Settings2, Trophy, Upload, UsersRound, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, ChevronDown, CircleAlert, FileText, History, KeyRound, LockKeyhole, LogOut, Minus, RotateCcw, Save, SearchX, Settings2, Trophy, Upload, UsersRound, X } from 'lucide-react';
 import { ErrorBoundary } from '@/components/error-boundary';
 import NotFound from '@/pages/not-found';
 import { Link, Route, Switch, Router as WouterRouter, useLocation } from 'wouter';
@@ -692,6 +692,7 @@ function StandingsTable({ standings }: { standings: Standings }) {
   const ref = useReveal<HTMLDivElement>(0.05);
   const [open, setOpen] = useState<number | null>(null);
   const [query, setQuery] = useState('');
+  const [guideOpen, setGuideOpen] = useState(false);
 
   const flat = useMemo(() => standings.packs.flatMap((pack) => pack.entries), [standings]);
   const normalized = query.trim().toLowerCase();
@@ -748,8 +749,8 @@ function StandingsTable({ standings }: { standings: Standings }) {
             <h2 className="font-display mt-3 text-5xl tracking-[-.035em] sm:text-6xl">The Field</h2>
           </div>
           <div className="text-left sm:text-right">
-            <p className="font-data text-[11px] uppercase tracking-[.14em]" style={{ color: 'var(--pearl-dim)' }}>{standings.updatedLabel}</p>
-            <p className="mt-1.5 font-data text-[11px]" style={{ color: 'var(--pearl-faint)' }}>{standings.cadence}</p>
+            <p className="font-data text-[12px] uppercase tracking-[.14em]" style={{ color: 'var(--pearl-dim)' }}>{standings.updatedLabel}</p>
+            <p className="mt-1.5 font-data text-[12px]" style={{ color: 'var(--pearl-faint)' }}>{standings.cadence}</p>
           </div>
         </div>
 
@@ -811,7 +812,7 @@ function StandingsTable({ standings }: { standings: Standings }) {
               </div>
             )}
           </div>
-          <p className="text-[13px]" style={{ color: 'var(--pearl-faint)' }}>{helper}</p>
+          <p className="text-[13px]" style={{ color: 'var(--pearl-dim)' }}>{helper}</p>
         </div>
 
         {notFound && (
@@ -822,6 +823,29 @@ function StandingsTable({ standings }: { standings: Standings }) {
             </span>
           </div>
         )}
+
+        <div className="mb-7">
+          <button
+            type="button"
+            data-testid="toggle-guide"
+            onClick={() => setGuideOpen((current) => !current)}
+            aria-expanded={guideOpen}
+            aria-controls="list-read-the-board"
+            className="tb-cap flex items-center gap-2"
+            style={{ color: 'var(--gold-400)', background: 'transparent', border: 0, padding: 0, cursor: 'pointer' }}
+          >
+            How to read this
+            <ChevronDown size={13} className={`transition-transform duration-300 ${guideOpen ? 'rotate-180' : ''}`} />
+          </button>
+          {guideOpen && (
+            <ul id="list-read-the-board" className="tb-guide mt-3 max-w-[64ch] list-disc space-y-1 pl-5 text-[13px] leading-relaxed" style={{ color: 'var(--pearl-dim)' }}>
+              <li>No booking values appear anywhere on this page, not yours and not anyone else's.</li>
+              <li>Your marker sits on the road according to how far you are from the consultant out front.</li>
+              <li>The figure on the right is the distance to the one place directly ahead of you.</li>
+              <li>Where markers bunch together, that stretch of road is a real fight.</li>
+            </ul>
+          )}
+        </div>
 
         <div className="tb-panel px-3 py-2 sm:px-5 sm:py-3">
           <div className="tb-grid tb-axis" aria-hidden="true">
@@ -858,14 +882,6 @@ function StandingsTable({ standings }: { standings: Standings }) {
               </div>
             );
           })}
-        </div>
-
-        <div className="mt-7 grid gap-3 border p-5 sm:grid-cols-[11rem_1fr] sm:gap-10" style={{ borderColor: 'var(--hair-soft)', background: 'var(--surface)' }}>
-          <div className="tb-cap" style={{ color: 'var(--gold-400)' }}>How to read this</div>
-          <div className="max-w-[64ch] text-[13px] leading-relaxed" style={{ color: 'var(--pearl-dim)' }}>
-            <p className="mb-2">No booking values appear anywhere on this page, not yours and not anyone else's. Your marker sits on the road according to how far you are from the consultant out front.</p>
-            <p>The figure on the right is the distance to the one place directly ahead of you. Where markers bunch together, that stretch of road is a real fight.</p>
-          </div>
         </div>
       </div>
     </section>
@@ -910,19 +926,27 @@ function Terms({ terms }: { terms: string[] }) {
   const ref = useReveal<HTMLDivElement>(0.1);
   return (
     <section id="terms" className="mx-auto max-w-[1400px] scroll-mt-24 px-6 py-16 lg:px-12 lg:py-24">
-      <div ref={ref} className="tb-reveal grid gap-10 lg:grid-cols-[.5fr_1fr]">
-        <div>
-          <p className="eyebrow">The fine print</p>
-          <h2 className="font-display mt-3 text-5xl tracking-[-.035em]">Terms</h2>
+      <div ref={ref} className="tb-reveal flex flex-col items-center text-center">
+        <p className="eyebrow">The fine print</p>
+        <h2 className="font-display mt-3 text-5xl tracking-[-.035em]">Terms</h2>
+        <div className="mt-12 grid w-full gap-x-10 gap-y-10 text-left md:grid-cols-2 lg:gap-x-16">
+          <ol className="mx-auto w-full max-w-[26rem] space-y-4">
+            {terms.slice(0, 3).map((term, index) => (
+              <li key={`${term}-${index}`} className="flex gap-5 border-b pb-4 text-[13px] leading-relaxed" style={{ borderColor: 'var(--hair-soft)', color: 'var(--pearl-dim)' }}>
+                <span className="font-data w-6 shrink-0 text-right text-[11px]" style={{ color: 'var(--gold-500)' }}>{String(index + 1).padStart(2, '0')}</span>
+                <span>{term}</span>
+              </li>
+            ))}
+          </ol>
+          <ol className="mx-auto w-full max-w-[26rem] space-y-4">
+            {terms.slice(3, 6).map((term, index) => (
+              <li key={`${term}-${index}`} className="flex gap-5 border-b pb-4 text-[13px] leading-relaxed" style={{ borderColor: 'var(--hair-soft)', color: 'var(--pearl-dim)' }}>
+                <span className="font-data w-6 shrink-0 text-right text-[11px]" style={{ color: 'var(--gold-500)' }}>{String(index + 4).padStart(2, '0')}</span>
+                <span>{term}</span>
+              </li>
+            ))}
+          </ol>
         </div>
-        <ol className="space-y-4">
-          {terms.map((term, index) => (
-            <li key={`${term}-${index}`} className="flex gap-5 border-b pb-4 text-[13px] leading-relaxed" style={{ borderColor: 'var(--hair-soft)', color: 'var(--pearl-dim)' }}>
-              <span className="font-data text-[11px]" style={{ color: 'var(--gold-500)' }}>{String(index + 1).padStart(2, '0')}</span>
-              <span>{term}</span>
-            </li>
-          ))}
-        </ol>
       </div>
     </section>
   );

@@ -755,6 +755,8 @@
 .tb-detail b { color: var(--pearl); font-weight: 400; }
 .tb-cap { font-family: var(--app-font-mono); font-size: 0.6875rem; letter-spacing: 0.18em; text-transform: uppercase; color: var(--pearl-faint); }
 
+.tb-guide { animation: tb-fade-up 0.4s cubic-bezier(.16,.84,.32,1) both; }
+
 .tb-spark-path {
   stroke-dasharray: 320;
   stroke-dashoffset: 320;
