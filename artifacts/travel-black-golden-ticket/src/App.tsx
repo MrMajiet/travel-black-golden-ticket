@@ -642,14 +642,14 @@ function StandingsRow({ entry, ahead, behind, total, tight, open, highlight, onT
   const history = entry.history ?? [];
 
   return (
-    <div ref={ref} data-testid={`row-standing-${entry.position}`}>
+    <div ref={ref} data-testid={`row-standing-${entry.position}`} data-standing-block="true" data-standing-position={entry.position}>
       <button
         type="button"
         data-testid={`button-expand-${entry.position}`}
         onClick={onToggle}
         aria-expanded={open}
         data-standing-name={entry.consultant.toLowerCase()}
-        className={`tb-row tb-grid ${entry.position === 1 ? 'tb-row--lead' : ''} ${entry.position <= 3 ? 'tb-row--podium' : ''} ${highlight ? 'is-hit' : ''}`}
+        className={`tb-row tb-grid ${entry.position === 1 ? 'tb-row--lead' : ''} ${entry.position <= 3 ? 'tb-row--podium' : ''} ${highlight ? 'is-hit' : ''} ${open ? 'is-open' : ''}`}
       >
         <span className="tb-pos">{String(entry.position).padStart(2, '0')}</span>
         <span className="tb-who">
@@ -699,27 +699,41 @@ function StandingsTable({ standings }: { standings: Standings }) {
     ? flat.filter((entry) => `${entry.consultant} ${entry.company}`.toLowerCase().includes(normalized))
     : [];
   const notFound = normalized.length >= 2 && matches.length === 0;
-  const topPos = matches[0]?.position ?? null;
 
   /**
-   * When a search resolves to a consultant, jump to their marker and open
-   * their detail the same way a click does. This only refires when the
-   * resolved position changes, so typing the rest of a name never yanks the
-   * page around. Clearing the search closes whatever is expanded.
+   * The search only acts on Enter. Typing narrows the highlights and the
+   * helper text, but pressing Enter opens the top match and centres it in
+   * the viewport, the same way a click expands a row. Each Enter press
+   * re-centres even if the row is already expanded. Clearing the search
+   * closes whatever is expanded.
    */
-  const lastFocus = useRef<number | null>(null);
+  const [jumpToken, setJumpToken] = useState(0);
+  const jumpTarget = useRef<number | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const [inputFocused, setInputFocused] = useState(false);
+  const jumpTo = (position: number) => {
+    jumpTarget.current = position;
+    setOpen(position);
+    setJumpToken((token) => token + 1);
+  };
+  const handleSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      const target = matches[0];
+      if (target) jumpTo(target.position);
+    } else if (event.key === 'Escape') {
+      inputRef.current?.blur();
+    }
+  };
   useEffect(() => {
-    if (topPos === lastFocus.current) return;
-    lastFocus.current = topPos;
-    if (topPos === null) { setOpen(null); return; }
-    const target = matches[0];
-    setOpen(topPos);
+    const position = jumpTarget.current;
+    if (position === null) return;
     const frame = requestAnimationFrame(() => {
-      document.querySelector(`[data-standing-name="${target.consultant.toLowerCase()}"]`)
+      document.querySelector(`[data-standing-block="true"][data-standing-position="${position}"]`)
         ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
     return () => cancelAnimationFrame(frame);
-  }, [topPos]);
+  }, [jumpToken]);
 
   const helper = normalized.length >= 2
     ? (matches.length ? `Sitting ${ordinal(matches[0].position)} in the field.` : 'Try a consultant or company name.')
@@ -742,12 +756,18 @@ function StandingsTable({ standings }: { standings: Standings }) {
         <div className="mb-7 flex flex-wrap items-center gap-4">
           <div className="relative" style={{ width: '14rem' }}>
             <input
+              ref={inputRef}
               id="find-consultant"
               data-testid="input-find-name"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={handleSearchKeyDown}
+              onFocus={() => setInputFocused(true)}
+              onBlur={() => setInputFocused(false)}
               placeholder="Find your name"
               aria-label="Find your name"
+              aria-expanded={inputFocused && matches.length > 0}
+              aria-controls="list-find-results"
               className="tb-input w-full"
               style={{ paddingRight: query ? '2rem' : undefined }}
             />
@@ -756,12 +776,39 @@ function StandingsTable({ standings }: { standings: Standings }) {
                 type="button"
                 data-testid="button-clear-find"
                 aria-label="Clear search"
-                onClick={() => setQuery('')}
+                onClick={() => { setQuery(''); setOpen(null); inputRef.current?.focus(); }}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2"
                 style={{ color: 'var(--pearl-faint)' }}
               >
                 <X size={14} />
               </button>
+            )}
+            {inputFocused && matches.length > 0 && (
+              <div
+                id="list-find-results"
+                role="listbox"
+                data-testid="list-find-results"
+                className="tb-findlist"
+                onMouseDown={(event) => event.preventDefault()}
+              >
+                <div className="tb-findlist-cap">
+                  {matches.length === 1 ? '1 match' : `${matches.length} matches`} · tap a name to open it
+                </div>
+                {matches.map((entry) => (
+                  <button
+                    key={entry.position}
+                    type="button"
+                    role="option"
+                    data-testid={`option-find-${entry.position}`}
+                    onClick={() => { jumpTo(entry.position); inputRef.current?.blur(); }}
+                    className="tb-finditem"
+                  >
+                    <span className="tb-finditem-name">{entry.consultant}</span>
+                    <span className="tb-finditem-co">{entry.company}</span>
+                    <span className="tb-finditem-pos">{String(entry.position).padStart(2, '0')}</span>
+                  </button>
+                ))}
+              </div>
             )}
           </div>
           <p className="text-[13px]" style={{ color: 'var(--pearl-faint)' }}>{helper}</p>

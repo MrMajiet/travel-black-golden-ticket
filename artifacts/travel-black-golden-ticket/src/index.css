@@ -546,7 +546,7 @@
   opacity: 0.7;
   border-radius: 2px;
 }
-.tb-pack--solo::before { opacity: 0.12; }
+.tb-pack--solo::before { opacity: 0.7; }
 .tb-pack-name {
   font-family: var(--app-font-mono);
   font-size: 0.6875rem;
@@ -572,6 +572,68 @@
 .tb-notfound b {
   color: var(--gold-200);
   font-weight: 600;
+}
+
+.tb-findlist {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  border: 1px solid var(--hair);
+  background: var(--surface-2);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+  max-height: 17rem;
+  overflow: auto;
+  animation: tb-fade-up 0.35s cubic-bezier(.16,.84,.32,1) both;
+}
+.tb-findlist-cap {
+  padding: 0.55rem 0.75rem;
+  font-family: var(--app-font-mono);
+  font-size: 0.625rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--pearl-faint);
+  border-bottom: 1px solid var(--hair-soft);
+}
+.tb-finditem {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.1rem 0.75rem;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  padding: 0.6rem 0.75rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  border-bottom: 1px solid var(--hair-soft);
+}
+.tb-finditem:last-child { border-bottom: 0; }
+.tb-finditem:hover, .tb-finditem:focus-visible { background: var(--wash); }
+.tb-finditem:hover .tb-finditem-name, .tb-finditem:focus-visible .tb-finditem-name { color: var(--gold-200); }
+.tb-finditem-name {
+  font-family: var(--app-font-serif);
+  font-size: 1rem;
+  line-height: 1.15;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.tb-finditem-co {
+  font-family: var(--app-font-mono);
+  font-size: 0.625rem;
+  color: var(--pearl-dim);
+  letter-spacing: 0.04em;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.tb-finditem-pos {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  align-self: center;
+  font-family: var(--app-font-mono);
+  font-size: 0.8125rem;
+  color: var(--pearl-faint);
+  font-variant-numeric: tabular-nums;
 }
 
 .tb-row {
@@ -610,9 +672,10 @@
   font-family: var(--app-font-serif);
   font-size: 1.1875rem;
   line-height: 1.15;
-  transition: color 0.25s;
+  transition: color 0.25s, font-size 0.3s cubic-bezier(.16,.84,.32,1);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+.tb-row.is-open .tb-name { font-size: 1.3125rem; }
 .tb-row--lead .tb-name { color: var(--gold-200); }
 .tb-row:hover .tb-name { color: var(--gold-300); }
 .tb-co {
@@ -633,6 +696,27 @@
   background: linear-gradient(90deg, rgba(201, 153, 34, 0.10), var(--gold-500));
   transition: width 1.25s cubic-bezier(.16,.84,.44,1);
 }
+.tb-trail::after {
+  content: '';
+  position: absolute;
+  top: 0; bottom: 0; left: 0;
+  width: 100%;
+  background-image: linear-gradient(90deg,
+    rgba(234, 194, 83, 0) 0%,
+    rgba(234, 194, 83, 0) 23%, rgba(255, 220, 130, 0.95) 25%, rgba(234, 194, 83, 0) 27%,
+    rgba(234, 194, 83, 0) 50%,
+    rgba(234, 194, 83, 0) 73%, rgba(255, 220, 130, 0.95) 75%, rgba(234, 194, 83, 0) 77%,
+    rgba(234, 194, 83, 0) 100%);
+  background-size: 200% 100%;
+  background-repeat: repeat-x;
+  background-position-x: -50%;
+  filter: brightness(1.8);
+  animation: tb-line-sweep 2.6s linear infinite;
+}
+@keyframes tb-line-sweep {
+  0% { background-position-x: -50%; }
+  100% { background-position-x: 50%; }
+}
 .tb-row--podium .tb-trail { background: linear-gradient(90deg, rgba(201, 153, 34, 0.18), var(--gold-400)); }
 .tb-row--lead   .tb-trail { background: linear-gradient(90deg, rgba(234, 194, 83, 0.25), var(--gold-200)); }
 .tb-dot {
@@ -640,6 +724,13 @@
   background: var(--gold-500);
   transform: translateX(-50%); left: 0;
   transition: left 1.25s cubic-bezier(.16,.84,.44,1), box-shadow 0.25s, width 0.25s, height 0.25s;
+  animation: tb-dot-flash 2.6s ease-in-out infinite;
+}
+@keyframes tb-dot-flash {
+  0%, 84% { transform: translateX(-50%) scale(1); filter: brightness(1); }
+  90% { transform: translateX(-50%) scale(1.12); filter: brightness(1.45); }
+  95% { transform: translateX(-50%) scale(1.4); filter: brightness(2.1); }
+  100% { transform: translateX(-50%) scale(1.08); filter: brightness(1.2); }
 }
 .tb-row--podium .tb-dot { background: var(--gold-300); width: 11px; height: 11px; }
 .tb-row--lead .tb-dot {
