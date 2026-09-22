@@ -134,6 +134,24 @@
   text-shadow: 0 0 14px rgba(234, 194, 83, 0.45), 0 0 32px rgba(234, 194, 83, 0.22);
 }
 
+.tb-pager {
+  background: none; border: 0; padding: 0; cursor: pointer;
+  transition: color 0.3s ease, text-shadow 0.3s ease;
+}
+.tb-pager:hover:enabled {
+  color: var(--gold-200);
+  text-shadow: 0 0 14px rgba(234, 194, 83, 0.45), 0 0 32px rgba(234, 194, 83, 0.22);
+}
+.tb-pager:disabled { color: var(--pearl-faint); cursor: default; opacity: 0.55; }
+.tb-pager-cap {
+  font-family: var(--app-font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--pearl-quiet);
+  font-variant-numeric: tabular-nums;
+}
+
 .tnum { font-variant-numeric: tabular-nums; }
 
 /* ==========================================================================

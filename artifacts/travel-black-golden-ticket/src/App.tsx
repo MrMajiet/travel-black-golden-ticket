@@ -693,6 +693,9 @@ function StandingsTable({ standings }: { standings: Standings }) {
   const [open, setOpen] = useState<number | null>(null);
   const [query, setQuery] = useState('');
   const [guideOpen, setGuideOpen] = useState(false);
+  const [page, setPage] = useState(1);
+  const [focus, setFocus] = useState<{ lo: number; hi: number } | null>(null);
+  const PAGE_SIZE = 20;
 
   const flat = useMemo(() => standings.packs.flatMap((pack) => pack.entries), [standings]);
   const normalized = query.trim().toLowerCase();
@@ -700,6 +703,14 @@ function StandingsTable({ standings }: { standings: Standings }) {
     ? flat.filter((entry) => `${entry.consultant} ${entry.company}`.toLowerCase().includes(normalized))
     : [];
   const notFound = normalized.length >= 2 && matches.length === 0;
+
+  const pageCount = Math.max(1, Math.ceil(flat.length / PAGE_SIZE));
+  const pageIndex = Math.min(Math.max(1, page), pageCount);
+  const windowLo = flat[(pageIndex - 1) * PAGE_SIZE]?.position ?? -1;
+  const windowHi = flat[Math.min(pageIndex * PAGE_SIZE, flat.length) - 1]?.position ?? -1;
+  const lo = focus ? focus.lo : windowLo;
+  const hi = focus ? focus.hi : windowHi;
+  const goToStandingsTop = () => document.getElementById('standings')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
   /**
    * The search only acts on Enter. Typing narrows the highlights and the
@@ -710,10 +721,20 @@ function StandingsTable({ standings }: { standings: Standings }) {
    */
   const [jumpToken, setJumpToken] = useState(0);
   const jumpTarget = useRef<number | null>(null);
+  const jumpBlock = useRef<'center' | 'end'>('center');
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [inputFocused, setInputFocused] = useState(false);
   const jumpTo = (position: number) => {
     jumpTarget.current = position;
+    const index = flat.findIndex((item) => item.position === position);
+    if (index >= 0) {
+      const isLast = index === flat.length - 1;
+      jumpBlock.current = isLast ? 'end' : 'center';
+      setFocus(isLast
+        ? { lo: Math.max(1, position - 9), hi: position }
+        : { lo: Math.max(1, position - 5), hi: Math.min(flat.length, position + 5) });
+      setPage(Math.floor(index / PAGE_SIZE) + 1);
+    }
     setOpen(position);
     setJumpToken((token) => token + 1);
   };
@@ -729,11 +750,14 @@ function StandingsTable({ standings }: { standings: Standings }) {
   useEffect(() => {
     const position = jumpTarget.current;
     if (position === null) return;
-    const frame = requestAnimationFrame(() => {
-      document.querySelector(`[data-standing-block="true"][data-standing-position="${position}"]`)
-        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    });
-    return () => cancelAnimationFrame(frame);
+    const frames: number[] = [];
+    frames.push(requestAnimationFrame(() => {
+      frames.push(requestAnimationFrame(() => {
+        document.querySelector(`[data-standing-block="true"][data-standing-position="${position}"]`)
+          ?.scrollIntoView({ behavior: 'smooth', block: jumpBlock.current });
+      }));
+    }));
+    return () => frames.forEach((frame) => cancelAnimationFrame(frame));
   }, [jumpToken]);
 
   const helper = normalized.length >= 2
@@ -777,7 +801,7 @@ function StandingsTable({ standings }: { standings: Standings }) {
                 type="button"
                 data-testid="button-clear-find"
                 aria-label="Clear search"
-                onClick={() => { setQuery(''); setOpen(null); inputRef.current?.focus(); }}
+                onClick={() => { setQuery(''); setOpen(null); setFocus(null); inputRef.current?.focus(); }}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2"
                 style={{ color: 'var(--pearl-faint)' }}
               >
@@ -857,13 +881,18 @@ function StandingsTable({ standings }: { standings: Standings }) {
           </div>
 
           {standings.packs.map((pack) => {
+            const visible = pack.entries.filter((entry) => entry.position >= lo && entry.position <= hi);
+            if (visible.length === 0) return null;
+            const startsHere = pack.entries[0].position >= lo;
             const solo = pack.entries.length < 2;
             return (
               <div key={pack.name} className={`tb-pack ${solo ? 'tb-pack--solo' : ''}`}>
-                <div className="tb-pack-name">
-                  {solo ? (pack.entries[0]?.position === 1 ? 'Out on their own' : 'Running alone') : `${pack.name} · ${pack.entries.length} consultants`}
-                </div>
-                {pack.entries.map((entry, index) => {
+                {startsHere && (
+                  <div className="tb-pack-name">
+                    {solo ? (pack.entries[0]?.position === 1 ? 'Out on their own' : 'Running alone') : `${pack.name} · ${pack.entries.length} consultants`}
+                  </div>
+                )}
+                {visible.map((entry, index) => {
                   const globalIndex = flat.findIndex((item) => item.position === entry.position);
                   return (
                     <StandingsRow
@@ -883,6 +912,14 @@ function StandingsTable({ standings }: { standings: Standings }) {
             );
           })}
         </div>
+
+        {pageCount > 1 && (
+          <nav className="mt-7 flex items-center justify-center gap-8" aria-label="Leaderboard pages">
+            <button type="button" data-testid="button-page-prev" onClick={() => { setFocus(null); setPage(pageIndex - 1); goToStandingsTop(); }} disabled={pageIndex <= 1} className="eyebrow eyebrow-quiet tb-pager">Previous page</button>
+            <span className="tb-pager-cap">Page {pageIndex} of {pageCount}</span>
+            <button type="button" data-testid="button-page-next" onClick={() => { setFocus(null); setPage(pageIndex + 1); goToStandingsTop(); }} disabled={pageIndex >= pageCount} className="eyebrow eyebrow-quiet tb-pager">Next page</button>
+          </nav>
+        )}
       </div>
     </section>
   );
