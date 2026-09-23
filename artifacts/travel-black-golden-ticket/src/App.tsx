@@ -1146,7 +1146,7 @@ function AdminLayout({ section, setSection, children, onLogout }: { section: Adm
         <aside className="border-b p-6 lg:border-b-0 lg:border-r lg:p-8" style={{ borderColor: 'var(--hair-soft)', background: 'var(--ink-2)' }}>
           <div className="flex items-center justify-between lg:block">
             <MarkInline compact />
-            <button data-testid="button-admin-logout-mobile" onClick={onLogout} className="p-2 lg:hidden" style={{ color: 'var(--pearl-faint)' }}><LogOut size={16} /></button>
+            <button data-testid="button-admin-logout-mobile" onClick={onLogout} className="rounded-[2px] border border-transparent p-2 transition-colors hover:border-[var(--gold-600)] hover:bg-[rgba(201,153,34,0.10)] hover:text-[var(--gold-200)] lg:hidden" style={{ color: 'var(--pearl-faint)' }}><LogOut size={16} /></button>
           </div>
           <div className="mt-12 hidden lg:block">
             <p className="tb-cap">Control room</p>
@@ -1168,7 +1168,7 @@ function AdminLayout({ section, setSection, children, onLogout }: { section: Adm
               ))}
             </nav>
           </div>
-          <button data-testid="button-admin-logout" onClick={onLogout} className="eyebrow eyebrow-quiet mt-16 hidden items-center gap-2 hover:text-[var(--gold-200)] lg:flex"><LogOut size={14} /> Sign out</button>
+          <button data-testid="button-admin-logout" onClick={onLogout} className="eyebrow eyebrow-quiet mt-16 hidden items-center gap-2 rounded-[2px] border border-transparent px-3 py-2 transition-colors hover:border-[var(--gold-600)] hover:bg-[rgba(201,153,34,0.10)] hover:text-[var(--gold-200)] lg:flex"><LogOut size={14} /> Sign out</button>
         </aside>
         <main className="min-w-0">
           <div className="border-b px-6 py-6 lg:px-12" style={{ borderColor: 'var(--hair-soft)' }}>
@@ -1200,9 +1200,9 @@ function AdminLayout({ section, setSection, children, onLogout }: { section: Adm
   );
 }
 
-function Notice({ children, error = false }: { children: ReactNode; error?: boolean }) {
+function Notice({ children, error = false, className = 'text-xs' }: { children: ReactNode; error?: boolean; className?: string }) {
   return (
-    <div className="mb-6 flex items-center gap-3 border px-4 py-3 text-xs" style={{ borderColor: error ? 'var(--gold-600)' : 'var(--hair)', color: error ? 'var(--gold-300)' : 'var(--pearl-dim)' }}>
+    <div className={`mb-6 flex items-center gap-3 border px-4 py-3 ${className}`} style={{ borderColor: error ? 'var(--gold-600)' : 'var(--hair)', color: error ? 'var(--gold-300)' : 'var(--pearl-dim)' }}>
       <span className="h-1.5 w-1.5" style={{ background: 'var(--gold-400)' }} />{children}
     </div>
   );
@@ -1456,7 +1456,7 @@ function RosterPanel() {
   const cleanRows = pendingReport ? pendingReport.rows.filter((row) => row.errors.length === 0) : [];
   return (
     <div className="max-w-6xl">
-      <Notice>Booking values are restricted to this private admin preview and are never sent to the public board.</Notice>
+      <Notice className="text-sm">Booking values are restricted to this private admin preview and are never sent to the public board.</Notice>
       <div className="grid gap-8 xl:grid-cols-2">
         <section className="border p-6 sm:p-8" style={{ borderColor: 'var(--hair)', background: 'var(--surface)' }}>
           <div className="flex items-center justify-between">
@@ -1544,27 +1544,31 @@ function RosterPanel() {
             </div>
             <p className="max-w-md text-right text-[11px] leading-relaxed" style={{ color: 'var(--pearl-faint)' }}>Fix values on error rows or exclude a row with the toggle. The server re-validates each correction.</p>
           </div>
-          <div className="mt-6 border p-4" style={{ borderColor: identifiedErrors.length > 0 ? 'var(--gold-700)' : 'var(--hair-soft)', background: 'var(--ink-2)' }}>
-            <p className="tb-cap flex items-center gap-2" style={{ color: 'var(--gold-300)' }}>
-              <CircleAlert size={12} /> Identified errors
-            </p>
-            {identifiedErrors.length > 0 ? (
-              <ul className="mt-3 max-h-40 space-y-1.5 overflow-auto">
-                {identifiedErrors.map((item, index) => (
-                  <li key={index} className="flex items-start gap-2 text-[11px] leading-relaxed" style={{ color: 'var(--gold-400)' }}>
-                    <span className="shrink-0 font-data" style={{ color: 'var(--gold-600)' }}>Row {String(item.rowNumber).padStart(2, '0')}</span>
-                    <span>{item.who && <span style={{ color: 'var(--pearl-dim)' }}>{item.who} · </span>}{item.message}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-3 text-[11px]" style={{ color: 'var(--pearl-faint)' }}>No errors identified.</p>
-            )}
-          </div>
-          <div className="mt-6 max-h-[34rem] overflow-auto border-y" style={{ borderColor: 'var(--hair-soft)' }}>
-            {pendingReport.rows.map((row) => <RowRow key={row.id} row={row} draft={drafts[row.id]} setDraft={(draft) => setDrafts((prev) => ({ ...prev, [row.id]: draft }))} onSave={() => saveRow(row)} onReject={(rejected) => toggleRejected(row, rejected)} busy={patchRow.isPending} />)}
-            {pendingReport.rows.length === 0 && <div className="p-10 text-center text-sm" style={{ color: 'var(--pearl-faint)' }}>No data rows were found in the file.</div>}
-          </div>
+          {errorRows.length > 0 && (
+            <div className="mt-6 border p-4" style={{ borderColor: 'var(--gold-700)', background: 'var(--ink-2)' }}>
+              <div className="flex items-center justify-between gap-3">
+                <p className="tb-cap flex items-center gap-2" style={{ color: 'var(--gold-300)' }}>
+                  <CircleAlert size={12} /> Identified errors
+                </p>
+                <p className="font-data text-[10px] uppercase tracking-[.12em]" style={{ color: 'var(--pearl-faint)' }}>{errorRows.length} row{errorRows.length === 1 ? '' : 's'}</p>
+              </div>
+              <div className="mt-3 max-h-[26rem] overflow-auto border-y" style={{ borderColor: 'var(--hair-soft)' }}>
+                {errorRows.map((row) => <RowRow key={row.id} row={row} draft={drafts[row.id]} setDraft={(draft) => setDrafts((prev) => ({ ...prev, [row.id]: draft }))} onSave={() => saveRow(row)} onReject={(rejected) => toggleRejected(row, rejected)} busy={patchRow.isPending} />)}
+              </div>
+            </div>
+          )}
+          {cleanRows.length > 0 && (
+            <div className="mt-6">
+              <div className="flex items-center justify-between gap-3">
+                <p className="tb-cap" style={{ color: 'var(--pearl-faint)' }}>Valid rows</p>
+                <p className="font-data text-[10px] uppercase tracking-[.12em]" style={{ color: 'var(--pearl-faint)' }}>{cleanRows.length} row{cleanRows.length === 1 ? '' : 's'}</p>
+              </div>
+              <div className="mt-3 max-h-[34rem] overflow-auto border-y" style={{ borderColor: 'var(--hair-soft)' }}>
+                {cleanRows.map((row) => <RowRow key={row.id} row={row} draft={drafts[row.id]} setDraft={(draft) => setDrafts((prev) => ({ ...prev, [row.id]: draft }))} onSave={() => saveRow(row)} onReject={(rejected) => toggleRejected(row, rejected)} busy={patchRow.isPending} />)}
+              </div>
+            </div>
+          )}
+          {pendingReport.rows.length === 0 && <div className="mt-6 border border-dashed p-10 text-center text-sm" style={{ borderColor: 'var(--hair)', color: 'var(--pearl-faint)' }}>No data rows were found in the file.</div>}
         </section>
       )}
       {pendingReport && (
