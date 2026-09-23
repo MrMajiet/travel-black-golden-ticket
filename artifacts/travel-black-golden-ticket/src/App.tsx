@@ -1131,7 +1131,7 @@ function AdminLogin({ onLoggedIn }: { onLoggedIn: () => void }) {
   );
 }
 
-function AdminLayout({ section, setSection, children, onLogout }: { section: AdminSection; setSection: (section: AdminSection) => void; children: ReactNode; onLogout: () => void }) {
+function AdminLayout({ section, setSection, children, onLogout, logoutPending }: { section: AdminSection; setSection: (section: AdminSection) => void; children: ReactNode; onLogout: () => void; logoutPending?: boolean }) {
   const items: { id: AdminSection; label: string; icon: typeof UsersRound }[] = [
     { id: 'roster', label: 'Roster & publish', icon: UsersRound },
     { id: 'settings', label: 'Competition settings', icon: Settings2 },
@@ -1146,7 +1146,7 @@ function AdminLayout({ section, setSection, children, onLogout }: { section: Adm
         <aside className="border-b p-6 lg:border-b-0 lg:border-r lg:p-8" style={{ borderColor: 'var(--hair-soft)', background: 'var(--ink-2)' }}>
           <div className="flex items-center justify-between lg:block">
             <MarkInline compact />
-            <button data-testid="button-admin-logout-mobile" onClick={onLogout} className="rounded-[2px] border border-transparent p-2 transition-colors hover:border-[var(--gold-600)] hover:bg-[rgba(201,153,34,0.10)] hover:text-[var(--gold-200)] lg:hidden" style={{ color: 'var(--pearl-faint)' }}><LogOut size={16} /></button>
+            <button data-testid="button-admin-logout-mobile" onClick={onLogout} disabled={logoutPending} className="rounded-[2px] border border-transparent p-2 transition-colors hover:border-[var(--gold-600)] hover:bg-[rgba(201,153,34,0.10)] hover:text-[var(--gold-200)] disabled:cursor-not-allowed disabled:opacity-50 lg:hidden" style={{ color: 'var(--pearl-faint)' }}><LogOut size={16} /></button>
           </div>
           <div className="mt-12 hidden lg:block">
             <p className="tb-cap">Control room</p>
@@ -1168,7 +1168,7 @@ function AdminLayout({ section, setSection, children, onLogout }: { section: Adm
               ))}
             </nav>
           </div>
-          <button data-testid="button-admin-logout" onClick={onLogout} className="eyebrow eyebrow-quiet mt-16 hidden items-center gap-2 rounded-[2px] border border-transparent px-3 py-2 transition-colors hover:border-[var(--gold-600)] hover:bg-[rgba(201,153,34,0.10)] hover:text-[var(--gold-200)] lg:flex"><LogOut size={14} /> Sign out</button>
+          <button data-testid="button-admin-logout" onClick={onLogout} disabled={logoutPending} className="eyebrow eyebrow-quiet mt-16 hidden items-center gap-2 rounded-[2px] border border-transparent px-3 py-2 transition-colors hover:border-[var(--gold-600)] hover:bg-[rgba(201,153,34,0.10)] hover:text-[var(--gold-200)] disabled:cursor-not-allowed disabled:opacity-50 lg:flex"><LogOut size={14} /> Sign out</button>
         </aside>
         <main className="min-w-0">
           <div className="border-b px-6 py-6 lg:px-12" style={{ borderColor: 'var(--hair-soft)' }}>
@@ -1903,9 +1903,20 @@ function AdminPage() {
   }, [csrfToken]);
   if (session.isLoading) return <Shell><div className="min-h-[100dvh] p-8"><div className="h-5 w-36 animate-pulse" style={{ background: 'var(--surface-2)' }} /><div className="mt-16 h-10 w-72 animate-pulse" style={{ background: 'var(--surface-2)' }} /></div></Shell>;
   if (!session.data?.authenticated) return <AdminLogin onLoggedIn={() => { client.invalidateQueries({ queryKey: getGetAdminSessionQueryKey() }); }} />;
-  const logoutNow = () => logout.mutate(undefined, { onSuccess: () => { client.invalidateQueries({ queryKey: getGetAdminSessionQueryKey() }); setLocation('/admin'); } });
+  const forceLoggedOut = () => {
+    setCsrfTokenGetter(null);
+    client.setQueryData(getGetAdminSessionQueryKey(), { authenticated: false });
+    setLocation('/admin');
+  };
+  const logoutNow = () => logout.mutate(undefined, {
+    onSuccess: forceLoggedOut,
+    onError: (error) => {
+      const status = (error as { status?: number } | null)?.status;
+      if (status === 401) forceLoggedOut();
+    },
+  });
   return (
-    <AdminLayout section={section} setSection={setSection} onLogout={logoutNow}>
+    <AdminLayout section={section} setSection={setSection} onLogout={logoutNow} logoutPending={logout.isPending}>
       {section === 'roster' && <RosterPanel />}
       {section === 'settings' && <SettingsPanel />}
       {section === 'prizes' && <PrizesPanel />}
