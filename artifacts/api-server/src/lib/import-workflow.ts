@@ -290,10 +290,10 @@ export function validateReport(
       message: "The reporting period label is too long.",
       level: "error",
     });
-  } else if (!/^[A-Za-z]{3,9}\s+\d{4}$/.test(reportingPeriod)) {
+  } else if (!/^(?:[A-Za-z]{3,9}\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2}\s+to\s+[A-Za-z]{3,9}\s+\d{1,2}\s+\d{4})$/.test(reportingPeriod)) {
     reportIssues.push({
       code: "INVALID_REPORTING_PERIOD",
-      message: "Use a month and year, e.g. September 2026.",
+      message: "Describe the reporting period as a range, e.g. January 10 to September 15 2026.",
       level: "warning",
     });
   }

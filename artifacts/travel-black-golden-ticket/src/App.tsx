@@ -43,7 +43,8 @@ import {
   type Settings,
   type Standings,
 } from '@workspace/api-client-react';
-import { ArrowDown, ArrowUp, Check, ChevronDown, CircleAlert, FileText, History, KeyRound, LockKeyhole, LogOut, Minus, RotateCcw, Save, SearchX, Settings2, Trophy, Upload, UsersRound, X } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, CircleAlert, FileText, History, KeyRound, LockKeyhole, LogOut, Minus, RotateCcw, Save, SearchX, Settings2, Trophy, Upload, UsersRound, X } from 'lucide-react';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ErrorBoundary } from '@/components/error-boundary';
 import NotFound from '@/pages/not-found';
 import { Link, Route, Switch, Router as WouterRouter, useLocation } from 'wouter';
@@ -1207,6 +1208,149 @@ function Notice({ children, error = false }: { children: ReactNode; error?: bool
   );
 }
 
+/** Renders a reporting period label in the stored format, e.g. "January 10 to September 15 2026". */
+function reportingPeriodFromRange(from: Date, to: Date): string {
+  const monthDay = (date: Date) => `${date.toLocaleString('en-GB', { month: 'long' })} ${date.getDate()}`;
+  return `${monthDay(from)} to ${monthDay(to)} ${to.getFullYear()}`;
+}
+
+type ReportingPeriodRange = { from: Date; to: Date };
+
+/** Parses a stored "January 10 to September 15 2026" label back into dates for the calendar. Returns undefined when unreadable. */
+function reportingPeriodToRange(label: string): ReportingPeriodRange | undefined {
+  const range = /^([A-Za-z]{3,9})\s+(\d{1,2})\s+to\s+([A-Za-z]{3,9})\s+(\d{1,2})\s+(\d{4})$/.exec(label.trim());
+  if (range) {
+    const from = new Date(`${range[1]} ${range[2]}, ${range[5]}`);
+    const to = new Date(`${range[3]} ${range[4]}, ${range[5]}`);
+    if (!Number.isNaN(from.getTime()) && !Number.isNaN(to.getTime())) return { from, to };
+    return undefined;
+  }
+  const single = /^([A-Za-z]{3,9})\s+(\d{4})$/.exec(label.trim());
+  if (single) {
+    const date = new Date(`${single[1]} 1, ${single[2]}`);
+    if (!Number.isNaN(date.getTime())) return { from: date, to: date };
+  }
+  return undefined;
+}
+
+const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+function monthName(month: number): string {
+  return new Date(2000, month, 1).toLocaleString('en-GB', { month: 'long' });
+}
+
+function formatDayShort(date: Date): string {
+  return `${date.getDate()} ${date.toLocaleString('en-GB', { month: 'short' })}`;
+}
+
+function isSameDay(a: Date, b: Date): boolean {
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+}
+
+function ReportingPeriodCalendar({ value, onSelect, onClose }: { value: ReportingPeriodRange | undefined; onSelect: (from: Date, to: Date) => void; onClose: () => void }) {
+  const now = new Date();
+  const anchor = value?.from ?? now;
+  const [viewYear, setViewYear] = useState(anchor.getFullYear());
+  const [viewMonth, setViewMonth] = useState(anchor.getMonth());
+  const [from, setFrom] = useState<Date | null>(value?.from ?? null);
+  const [to, setTo] = useState<Date | null>(value?.to ?? null);
+  const firstWeekday = new Date(viewYear, viewMonth, 1).getDay();
+  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+  const cells = Math.ceil((firstWeekday + daysInMonth) / 7) * 7;
+  const days = Array.from({ length: cells }, (_, index) => {
+    const day = index - firstWeekday + 1;
+    return day >= 1 && day <= daysInMonth ? day : null;
+  });
+  const rangeStart = from && to ? new Date(Math.min(from.getTime(), to.getTime())) : null;
+  const rangeEnd = from && to ? new Date(Math.max(from.getTime(), to.getTime())) : null;
+  const pick = (day: number) => {
+    const date = new Date(viewYear, viewMonth, day);
+    if (!from || to) {
+      setFrom(date);
+      setTo(null);
+      return;
+    }
+    const start = date.getTime() < from.getTime() ? date : from;
+    const end = date.getTime() < from.getTime() ? from : date;
+    onSelect(start, end);
+    onClose();
+  };
+  const dayCell = (day: number): { background: string; color: string } => {
+    const date = new Date(viewYear, viewMonth, day);
+    const isEdge = (from !== null && isSameDay(date, from)) || (to !== null && isSameDay(date, to));
+    if (isEdge) return { background: 'linear-gradient(120deg, var(--gold-500), var(--gold-300))', color: 'var(--ink)' };
+    if (rangeStart && rangeEnd && date.getTime() >= rangeStart.getTime() && date.getTime() <= rangeEnd.getTime()) {
+      return { background: 'rgba(201, 153, 34, 0.16)', color: 'var(--pearl-dim)' };
+    }
+    return { background: 'transparent', color: 'var(--pearl-dim)' };
+  };
+  return (
+    <div className="w-[19.5rem]">
+      <div className="flex items-center gap-2">
+        <div className="relative flex-1">
+          <select
+            aria-label="Month"
+            value={viewMonth}
+            onChange={(event) => setViewMonth(Number(event.target.value))}
+            className="tb-input appearance-none pr-8"
+            style={{ cursor: 'pointer' }}
+          >
+            {Array.from({ length: 12 }, (_, month) => (
+              <option key={month} value={month}>{monthName(month)}</option>
+            ))}
+          </select>
+          <ChevronDown size={14} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--gold-500)' }} />
+        </div>
+        <div className="relative w-[6.5rem]">
+          <select
+            aria-label="Year"
+            value={viewYear}
+            onChange={(event) => setViewYear(Number(event.target.value))}
+            className="tb-input appearance-none pr-8"
+            style={{ cursor: 'pointer' }}
+          >
+            {Array.from({ length: 11 }, (_, index) => now.getFullYear() - 5 + index).map((year) => (
+              <option key={year} value={year}>{year}</option>
+            ))}
+          </select>
+          <ChevronDown size={14} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--gold-500)' }} />
+        </div>
+      </div>
+      <div className="mt-5 flex items-center justify-between gap-2 font-data text-[10px] uppercase tracking-[.08em]" style={{ color: 'var(--pearl-faint)' }}>
+        <span>From <b style={{ color: from ? 'var(--gold-300)' : 'var(--gold-700)' }}>{from ? formatDayShort(from) : 'select'}</b></span>
+        <ArrowRight size={12} className="shrink-0" style={{ color: 'var(--gold-600)' }} />
+        <span className="text-right">To <b style={{ color: to ? 'var(--gold-300)' : 'var(--gold-700)' }}>{to ? formatDayShort(to) : 'select'}</b></span>
+      </div>
+      <div className="mt-4 grid grid-cols-7 gap-1">
+        {WEEKDAY_NAMES.map((name) => (
+          <div key={name} className="text-center font-data text-[10px] uppercase tracking-[.08em]" style={{ color: 'var(--pearl-faint)' }}>{name.slice(0, 1)}</div>
+        ))}
+      </div>
+      <div className="mt-2 grid grid-cols-7 gap-1">
+        {days.map((day, index) => (
+          day == null ? (
+            <div key={index} className="h-10" />
+          ) : (
+            <button
+              key={index}
+              type="button"
+              onClick={() => pick(day)}
+              className="h-10 rounded-sm text-sm transition-colors hover:bg-[var(--wash)] hover:text-[var(--gold-200)]"
+              style={{
+                fontFamily: 'var(--app-font-mono)',
+                ...dayCell(day),
+                ...(now.getFullYear() === viewYear && now.getMonth() === viewMonth && now.getDate() === day
+                  ? { boxShadow: 'inset 0 0 0 1px var(--gold-600)' }
+                  : {}),
+              }}
+            >{day}</button>
+          )
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function RosterPanel() {
   const queryClient = useQueryClient();
   const upload = useCreateImport();
@@ -1223,6 +1367,8 @@ function RosterPanel() {
   const [overrideWhenClosed, setOverrideWhenClosed] = useState(false);
   const [drafts, setDrafts] = useState<Record<number, RowDraft>>({});
   const [openImportId, setOpenImportId] = useState<number | null>(null);
+  const [pickOpen, setPickOpen] = useState(false);
+  const insertedRange = useMemo(() => reportingPeriodToRange(label), [label]);
   const resumed = useResumeReport(openImportId);
 
   useEffect(() => {
@@ -1306,6 +1452,8 @@ function RosterPanel() {
   };
 
   const pendingReport = report;
+  const errorRows = pendingReport ? pendingReport.rows.filter((row) => row.errors.length > 0) : [];
+  const cleanRows = pendingReport ? pendingReport.rows.filter((row) => row.errors.length === 0) : [];
   return (
     <div className="max-w-6xl">
       <Notice>Booking values are restricted to this private admin preview and are never sent to the public board.</Notice>
@@ -1320,7 +1468,18 @@ function RosterPanel() {
           </div>
           <label className="mt-8 block">
             <span className="tb-cap">Reporting period</span>
-            <input data-testid="input-reporting-period" value={label} onChange={(event) => setLabel(event.target.value)} placeholder="e.g. September 2026" className="tb-input mt-2" />
+            <Popover open={pickOpen} onOpenChange={setPickOpen}>
+              <PopoverTrigger asChild>
+                <button data-testid="input-reporting-period" type="button" className="tb-input mt-2 flex items-center justify-between gap-2 text-left" style={{ cursor: 'pointer' }}>
+                  <span className="truncate" style={{ color: label ? 'var(--pearl)' : 'var(--pearl-faint)' }}>{label || 'Select the reporting dates'}</span>
+                  <CalendarDays size={15} style={{ color: 'var(--gold-500)', flexShrink: 0 }} />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent align="start" sideOffset={6} className="w-auto" style={{ background: 'var(--ink-2)', borderColor: 'var(--gold-700)', color: 'var(--pearl)' }}>
+                <ReportingPeriodCalendar value={insertedRange} onSelect={(from, to) => setLabel(reportingPeriodFromRange(from, to))} onClose={() => setPickOpen(false)} />
+              </PopoverContent>
+            </Popover>
+            <p className="mt-2 text-[11px] leading-relaxed" style={{ color: 'var(--pearl-faint)' }}>Pick the first day, then move to the last day of the reporting period. The range is saved with the import, e.g. January 10 to September 15 2026.</p>
           </label>
           <label className="mt-5 flex cursor-pointer items-center gap-3 border border-dashed px-4 py-4 text-xs" style={{ borderColor: 'var(--gold-700)', background: 'var(--ink-2)', color: 'var(--gold-200)' }}>
             <Upload size={15} /><span>{picked ? picked.name : 'Choose a CSV file'}</span>
@@ -1330,7 +1489,7 @@ function RosterPanel() {
             <span className="tb-cap">Or paste the roster</span>
             <textarea data-testid="textarea-roster-csv" value={raw} onChange={(event) => setRaw(event.target.value)} rows={7} placeholder={'Consultant, Company, Booking value\n"Vanessa, Cape Town, 1st", "Travel Co", 420000\nOne consultant per line. Quoted values with commas are supported.'} className="tb-input mt-2 resize-y leading-relaxed" />
           </label>
-          <button data-testid="button-validate-roster" onClick={submitUpload} disabled={upload.isPending || !source} className="tb-btn tb-btn-primary mt-5"><Upload size={14} /> {upload.isPending ? 'Validating on server' : 'Validate & upload'}</button>
+          <button data-testid="button-validate-roster" onClick={submitUpload} disabled={upload.isPending || !source || label.trim() === ''} className="tb-btn tb-btn-primary mt-5"><Upload size={14} /> {upload.isPending ? 'Validating on server' : 'Validate & upload'}</button>
         </section>
 
         <section className="border p-6 sm:p-8" style={{ borderColor: 'var(--hair)', background: 'var(--surface)' }}>
@@ -1384,6 +1543,23 @@ function RosterPanel() {
               <h2 className="font-display mt-2 text-2xl tracking-[-.03em]">Review every row</h2>
             </div>
             <p className="max-w-md text-right text-[11px] leading-relaxed" style={{ color: 'var(--pearl-faint)' }}>Fix values on error rows or exclude a row with the toggle. The server re-validates each correction.</p>
+          </div>
+          <div className="mt-6 border p-4" style={{ borderColor: identifiedErrors.length > 0 ? 'var(--gold-700)' : 'var(--hair-soft)', background: 'var(--ink-2)' }}>
+            <p className="tb-cap flex items-center gap-2" style={{ color: 'var(--gold-300)' }}>
+              <CircleAlert size={12} /> Identified errors
+            </p>
+            {identifiedErrors.length > 0 ? (
+              <ul className="mt-3 max-h-40 space-y-1.5 overflow-auto">
+                {identifiedErrors.map((item, index) => (
+                  <li key={index} className="flex items-start gap-2 text-[11px] leading-relaxed" style={{ color: 'var(--gold-400)' }}>
+                    <span className="shrink-0 font-data" style={{ color: 'var(--gold-600)' }}>Row {String(item.rowNumber).padStart(2, '0')}</span>
+                    <span>{item.who && <span style={{ color: 'var(--pearl-dim)' }}>{item.who} · </span>}{item.message}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-3 text-[11px]" style={{ color: 'var(--pearl-faint)' }}>No errors identified.</p>
+            )}
           </div>
           <div className="mt-6 max-h-[34rem] overflow-auto border-y" style={{ borderColor: 'var(--hair-soft)' }}>
             {pendingReport.rows.map((row) => <RowRow key={row.id} row={row} draft={drafts[row.id]} setDraft={(draft) => setDrafts((prev) => ({ ...prev, [row.id]: draft }))} onSave={() => saveRow(row)} onReject={(rejected) => toggleRejected(row, rejected)} busy={patchRow.isPending} />)}
