@@ -152,6 +152,7 @@ const ordinal = (n: number) => {
   }
 };
 const km = (n: number) => `${n % 1 === 0 ? n.toLocaleString('en-ZA') : n.toFixed(1)} km`;
+const searchableText = (text: string) => text.toLowerCase().replace(/\s+/g, ' ').trim();
 
 /* ==========================================================================
    BRAND MARK
@@ -696,14 +697,15 @@ function StandingsTable({ standings }: { standings: Standings }) {
   const [guideOpen, setGuideOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [focus, setFocus] = useState<{ lo: number; hi: number } | null>(null);
+  const [searchFailed, setSearchFailed] = useState(false);
   const PAGE_SIZE = 20;
 
   const flat = useMemo(() => standings.packs.flatMap((pack) => pack.entries), [standings]);
-  const normalized = query.trim().toLowerCase();
+  const normalized = searchableText(query);
   const matches = normalized.length >= 2
-    ? flat.filter((entry) => `${entry.consultant} ${entry.company}`.toLowerCase().includes(normalized))
+    ? flat.filter((entry) => searchableText(`${entry.consultant} ${entry.company}`).includes(normalized))
     : [];
-  const notFound = normalized.length >= 2 && matches.length === 0;
+  const notFound = searchFailed && normalized.length >= 2 && matches.length === 0;
 
   const pageCount = Math.max(1, Math.ceil(flat.length / PAGE_SIZE));
   const pageIndex = Math.min(Math.max(1, page), pageCount);
@@ -743,7 +745,12 @@ function StandingsTable({ standings }: { standings: Standings }) {
     if (event.key === 'Enter') {
       event.preventDefault();
       const target = matches[0];
-      if (target) jumpTo(target.position);
+      if (target) {
+        setSearchFailed(false);
+        jumpTo(target.position);
+      } else {
+        setSearchFailed(true);
+      }
     } else if (event.key === 'Escape') {
       inputRef.current?.blur();
     }
@@ -762,7 +769,7 @@ function StandingsTable({ standings }: { standings: Standings }) {
   }, [jumpToken]);
 
   const helper = normalized.length >= 2
-    ? (matches.length ? `Sitting ${ordinal(matches[0].position)} in the field.` : 'Try a consultant or company name.')
+    ? (matches.length ? `Sitting ${ordinal(matches[0].position)} in the field.` : searchFailed ? 'No match for that name.' : 'Keep typing to narrow it down.')
     : 'Tap any name to see who is ahead and who is closing in.';
 
   return (
@@ -786,7 +793,7 @@ function StandingsTable({ standings }: { standings: Standings }) {
               id="find-consultant"
               data-testid="input-find-name"
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => { setQuery(event.target.value); setSearchFailed(false); }}
               onKeyDown={handleSearchKeyDown}
               onFocus={() => setInputFocused(true)}
               onBlur={() => setInputFocused(false)}
@@ -802,7 +809,7 @@ function StandingsTable({ standings }: { standings: Standings }) {
                 type="button"
                 data-testid="button-clear-find"
                 aria-label="Clear search"
-                onClick={() => { setQuery(''); setOpen(null); setFocus(null); inputRef.current?.focus(); }}
+                onClick={() => { setQuery(''); setSearchFailed(false); setOpen(null); setFocus(null); inputRef.current?.focus(); }}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2"
                 style={{ color: 'var(--pearl-faint)' }}
               >
