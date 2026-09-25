@@ -742,7 +742,7 @@ function StandingsTable({ standings }: { standings: Standings }) {
           ? { lo: position, hi: Math.min(flat.length, position + 9) }
           : { lo: Math.max(1, position - 5), hi: Math.min(flat.length, position + 5) };
       jumpTarget.current = position;
-      jumpRange.current = isFirst ? focusRange : null;
+      jumpRange.current = isFirst || isLast ? focusRange : null;
       jumpBlock.current = isLast ? 'end' : 'center';
       setFocus(focusRange);
       setPage(Math.floor(index / PAGE_SIZE) + 1);
@@ -763,6 +763,7 @@ function StandingsTable({ standings }: { standings: Standings }) {
       } else {
         setSearchFailed(true);
       }
+      inputRef.current?.blur();
     } else if (event.key === 'Escape') {
       inputRef.current?.blur();
     }
