@@ -918,6 +918,20 @@ export const GetImportReportResponse = zod.object({
 
 
 /**
+ * Permanently removes an import and its validation rows. Published snapshots remain intact and are detached from the deleted import.
+ * @summary Delete an uploaded import
+ */
+
+
+
+export const DeleteImportParams = zod.object({
+  "id": zod.coerce.number().int().min(1)
+})
+
+export const DeleteImportResponse = zod.void()
+
+
+/**
  * Re-validates a single row and returns the canonical, freshly-rebuilt report for the whole import (counts, diffs and publishability all reflect the correction).
  * @summary Correct or reject a single imported row
  */

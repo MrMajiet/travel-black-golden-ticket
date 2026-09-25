@@ -2,6 +2,7 @@ import { desc, eq } from "drizzle-orm";
 import { Router, type IRouter } from "express";
 import multer from "multer";
 import {
+  DeleteImportParams,
   GetImportReportParams,
   PublishImportBody,
   PublishImportParams,
@@ -300,6 +301,39 @@ router.get("/admin/imports/:id", requireAdmin, async (req, res): Promise<void> =
   }
   const result = await rebuildReport(importRow);
   res.json(result);
+});
+
+router.delete("/admin/imports/:id", requireAdminCsrf, async (req, res): Promise<void> => {
+  const params = DeleteImportParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+  const [importRow] = await db.select().from(importsTable).where(eq(importsTable.id, params.data.id));
+  if (!importRow) {
+    res.status(404).json({ error: "Import not found" });
+    return;
+  }
+  await db.transaction(async (tx) => {
+    await tx.update(snapshotsTable).set({ importId: null }).where(eq(snapshotsTable.importId, importRow.id));
+    await tx.delete(importRowsTable).where(eq(importRowsTable.importId, importRow.id));
+    await tx.delete(importsTable).where(eq(importsTable.id, importRow.id));
+    await recordAuditAction(tx, {
+      action: "delete_import",
+      actor: "admin",
+      entityType: "import",
+      entityId: importRow.id,
+      before: {
+        sourceFilename: importRow.sourceFilename,
+        reportingPeriod: importRow.reportingPeriod,
+        status: importRow.status,
+        rowCount: importRow.rowCount,
+        publishedSnapshotId: importRow.publishedSnapshotId,
+      },
+      after: { deleted: true },
+    });
+  });
+  res.sendStatus(204);
 });
 
 router.patch("/admin/imports/:id/rows/:rowId", requireAdminCsrf, async (req, res): Promise<void> => {

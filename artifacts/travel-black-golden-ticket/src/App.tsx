@@ -15,6 +15,7 @@ import {
   useAdminLogin,
   useAdminLogout,
   useCreateImport,
+  useDeleteImport,
   useGetAdminAudit,
   useGetAdminImports,
   useGetAdminPrizes,
@@ -34,6 +35,7 @@ import {
   useUpdateAdminTerms,
   useUpdateImportRow,
   setCsrfTokenGetter,
+  type AdminSession,
   type AuditEntry,
   type ImportReport,
   type ImportRowReport,
@@ -43,7 +45,8 @@ import {
   type Settings,
   type Standings,
 } from '@workspace/api-client-react';
-import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, CircleAlert, FileText, History, KeyRound, LockKeyhole, LogOut, Minus, RotateCcw, Save, SearchX, Settings2, Trophy, Upload, UsersRound, X } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, CircleAlert, FileText, History, KeyRound, LockKeyhole, LogOut, Minus, RotateCcw, Save, SearchX, Settings2, Trash2, Trophy, Upload, UsersRound, X } from 'lucide-react';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ErrorBoundary } from '@/components/error-boundary';
 import NotFound from '@/pages/not-found';
@@ -1110,7 +1113,7 @@ function PublicPage() {
 
 type AdminSection = 'roster' | 'settings' | 'prizes' | 'terms' | 'snapshots' | 'audit';
 
-function AdminLogin({ onLoggedIn }: { onLoggedIn: () => void }) {
+function AdminLogin({ onLoggedIn }: { onLoggedIn: (session: AdminSession) => void }) {
   const login = useAdminLogin();
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState('');
@@ -1122,7 +1125,7 @@ function AdminLogin({ onLoggedIn }: { onLoggedIn: () => void }) {
       {
         onSuccess: (data) => {
           setCsrfTokenGetter(() => data.csrfToken ?? null);
-          onLoggedIn();
+          onLoggedIn(data);
         },
         onError: () => setMessage('That password was not accepted.'),
       },
@@ -1385,17 +1388,20 @@ function RosterPanel() {
   const upload = useCreateImport();
   const patchRow = useUpdateImportRow();
   const publish = usePublishImport();
+  const deleteImport = useDeleteImport();
   const imports = useGetAdminImports({ query: { queryKey: getGetAdminImportsQueryKey() } });
   const settings = useGetAdminSettings({ query: { queryKey: getGetAdminSettingsQueryKey() } });
   const [label, setLabel] = useState('');
   const [raw, setRaw] = useState('');
   const [picked, setPicked] = useState<File | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [report, setReport] = useState<ImportReport | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [confirmDropped, setConfirmDropped] = useState(false);
   const [overrideWhenClosed, setOverrideWhenClosed] = useState(false);
   const [drafts, setDrafts] = useState<Record<number, RowDraft>>({});
   const [openImportId, setOpenImportId] = useState<number | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: number; label: string } | null>(null);
   const [pickOpen, setPickOpen] = useState(false);
   const insertedRange = useMemo(() => reportingPeriodToRange(label), [label]);
   const resumed = useResumeReport(openImportId);
@@ -1424,6 +1430,24 @@ function RosterPanel() {
     (!needsDropConfirm || confirmDropped) &&
     (!windowClosed || overrideWhenClosed);
 
+  const clearImportForm = () => {
+    setLabel('');
+    setRaw('');
+    setPicked(null);
+    setPickOpen(false);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const clearImportState = () => {
+    clearImportForm();
+    setReport(null);
+    setFileName(null);
+    setConfirmDropped(false);
+    setOverrideWhenClosed(false);
+    setDrafts({});
+    setOpenImportId(null);
+  };
+
   const submitUpload = () => {
     if (!source) return;
     upload.mutate(
@@ -1433,6 +1457,7 @@ function RosterPanel() {
           setReport(data);
           setFileName(source.name);
           setConfirmDropped(false);
+          setOverrideWhenClosed(false);
           setDrafts({});
           queryClient.invalidateQueries({ queryKey: getGetAdminImportsQueryKey() });
         },
@@ -1473,8 +1498,29 @@ function RosterPanel() {
           queryClient.invalidateQueries({ queryKey: getGetStandingsQueryKey() });
           queryClient.invalidateQueries({ queryKey: getGetAdminSnapshotsQueryKey() });
           queryClient.invalidateQueries({ queryKey: getGetAdminImportsQueryKey() });
-          setReport(null);
-          setDrafts({});
+          clearImportState();
+        },
+      },
+    );
+  };
+
+  const requestDelete = (id: number, label: string) => {
+    deleteImport.reset();
+    setDeleteTarget({ id, label });
+  };
+
+  const confirmDelete = () => {
+    if (!deleteTarget || deleteImport.isPending) return;
+    const deletedId = deleteTarget.id;
+    deleteImport.mutate(
+      { id: deletedId },
+      {
+        onSuccess: () => {
+          queryClient.removeQueries({ queryKey: getGetImportReportQueryKey(deletedId) });
+          queryClient.invalidateQueries({ queryKey: getGetAdminImportsQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getGetAdminAuditQueryKey() });
+          if (openImportId === deletedId || report?.importInfo.id === deletedId) clearImportState();
+          setDeleteTarget(null);
         },
       },
     );
@@ -1512,13 +1558,16 @@ function RosterPanel() {
           </label>
           <label className="mt-5 flex cursor-pointer items-center gap-3 border border-dashed px-4 py-4 text-xs" style={{ borderColor: 'var(--gold-700)', background: 'var(--ink-2)', color: 'var(--gold-200)' }}>
             <Upload size={15} /><span>{picked ? picked.name : 'Choose a CSV file'}</span>
-            <input data-testid="input-import-file" type="file" accept=".csv,text/csv" className="sr-only" onChange={(event) => setPicked(event.target.files?.[0] ?? null)} />
+            <input ref={fileInputRef} data-testid="input-import-file" type="file" accept=".csv,text/csv" className="sr-only" onChange={(event) => setPicked(event.target.files?.[0] ?? null)} />
           </label>
           <label className="mt-5 block">
             <span className="tb-cap">Or paste the roster</span>
             <textarea data-testid="textarea-roster-csv" value={raw} onChange={(event) => setRaw(event.target.value)} rows={7} placeholder={'Consultant, Company, Booking value\n"Vanessa, Cape Town, 1st", "Travel Co", 420000\nOne consultant per line. Quoted values with commas are supported.'} className="tb-input mt-2 resize-y leading-relaxed" />
           </label>
-          <button data-testid="button-validate-roster" onClick={submitUpload} disabled={upload.isPending || !source || label.trim() === ''} className="tb-btn tb-btn-primary mt-5"><Upload size={14} /> {upload.isPending ? 'Validating on server' : 'Validate & upload'}</button>
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            <button data-testid="button-validate-roster" onClick={submitUpload} disabled={upload.isPending || !source || label.trim() === ''} className="tb-btn tb-btn-primary"><Upload size={14} /> {upload.isPending ? 'Validating on server' : 'Validate & upload'}</button>
+            <button data-testid="button-cancel-roster" type="button" onClick={clearImportForm} disabled={upload.isPending} className="tb-btn tb-btn-ghost">Cancel</button>
+          </div>
         </section>
 
         <section className="border p-6 sm:p-8" style={{ borderColor: 'var(--hair)', background: 'var(--surface)' }}>
@@ -1613,7 +1662,7 @@ function RosterPanel() {
       <section className="mt-12 border p-6 sm:p-8" style={{ borderColor: 'var(--hair)', background: 'var(--surface)' }}>
         <div>
           <p className="eyebrow">Import history</p>
-          <p className="mt-3 text-sm" style={{ color: 'var(--pearl-dim)' }}>Every file, its validation report and the published snapshot are kept for audit.</p>
+          <p className="mt-3 text-sm" style={{ color: 'var(--pearl-dim)' }}>Review uploaded files and their validation reports. Deleting an import removes its file record while keeping any published snapshot intact.</p>
         </div>
         {imports.data && imports.data.length > 0 ? (
           <div className="mt-5 border-y" style={{ borderColor: 'var(--hair-soft)' }}>
@@ -1626,7 +1675,8 @@ function RosterPanel() {
                 </div>
                 <div className="flex items-center gap-3">
                   <StatusChip status={item.status} />
-                  <button data-testid={`button-open-import-${item.id}`} onClick={() => setOpenImportId(item.id)} disabled={item.status === 'published' || item.status === 'pending_review'} className="tb-btn tb-btn-ghost self-start"><RotateCcw size={13} /> Open</button>
+                  <button data-testid={`button-open-import-${item.id}`} type="button" onClick={() => setOpenImportId(item.id)} disabled={item.status === 'published' || item.status === 'pending_review'} className="tb-btn tb-btn-ghost self-start"><RotateCcw size={13} /> Open</button>
+                  <button data-testid={`button-delete-import-${item.id}`} type="button" onClick={() => requestDelete(item.id, item.sourceFilename ?? `Import ${item.id}`)} disabled={deleteImport.isPending} className="tb-btn tb-btn-ghost self-start"><Trash2 size={13} /> Delete</button>
                 </div>
               </div>
             ))}
@@ -1635,6 +1685,32 @@ function RosterPanel() {
           <div className="mt-5 border border-dashed p-12 text-center text-sm" style={{ borderColor: 'var(--hair)', color: 'var(--pearl-faint)' }}>No imports have been uploaded yet.</div>
         )}
       </section>
+      {deleteTarget && (
+        <AlertDialog
+          open
+          onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}
+        >
+          <AlertDialogContent style={{ background: 'var(--surface)', borderColor: 'var(--hair)', color: 'var(--pearl)' }}>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete this import?</AlertDialogTitle>
+              <AlertDialogDescription>
+                This permanently deletes {deleteTarget.label} and its validation rows. Published snapshots are kept intact and detached from the import.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            {deleteImport.isError && (
+              <p role="alert" className="text-xs" style={{ color: 'var(--gold-300)' }}>
+                {deleteImport.error instanceof Error ? deleteImport.error.message : 'Could not delete this import.'}
+              </p>
+            )}
+            <AlertDialogFooter>
+              <AlertDialogCancel type="button" className="tb-btn tb-btn-ghost">Keep import</AlertDialogCancel>
+              <AlertDialogAction type="button" className="tb-btn tb-btn-primary" disabled={deleteImport.isPending} onClick={(event) => { event.preventDefault(); confirmDelete(); }}>
+                {deleteImport.isPending ? 'Deleting…' : 'Delete permanently'}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
     </div>
   );
 }
@@ -1919,23 +1995,53 @@ function AuditPanel() {
 }
 
 function AdminPage() {
-  const session = useGetAdminSession({ query: { queryKey: getGetAdminSessionQueryKey() } });
+  const [entryAuthenticated, setEntryAuthenticated] = useState(false);
+  const session = useGetAdminSession({
+    query: {
+      queryKey: getGetAdminSessionQueryKey(),
+      staleTime: 0,
+      refetchOnMount: 'always',
+      refetchOnWindowFocus: 'always',
+      enabled: entryAuthenticated,
+    },
+  });
   const logout = useAdminLogout();
   const [section, setSection] = useState<AdminSection>('roster');
   const [, setLocation] = useLocation();
   const client = useQueryClient();
 
-  const csrfToken = session.data?.authenticated ? session.data.csrfToken ?? null : null;
+  const authenticated = session.data?.authenticated === true;
+  const csrfToken = entryAuthenticated && authenticated && !session.isFetching && !session.isError ? session.data?.csrfToken ?? null : null;
   useEffect(() => {
     setCsrfTokenGetter(() => csrfToken);
     return () => setCsrfTokenGetter(null);
   }, [csrfToken]);
-  if (session.isLoading) return <Shell><div className="min-h-[100dvh] p-8"><div className="h-5 w-36 animate-pulse" style={{ background: 'var(--surface-2)' }} /><div className="mt-16 h-10 w-72 animate-pulse" style={{ background: 'var(--surface-2)' }} /></div></Shell>;
-  if (!session.data?.authenticated) return <AdminLogin onLoggedIn={() => { client.invalidateQueries({ queryKey: getGetAdminSessionQueryKey() }); }} />;
+  useEffect(() => {
+    if (session.isError || (session.isSuccess && !session.isFetching && !authenticated)) {
+      setEntryAuthenticated(false);
+    }
+  }, [authenticated, session.isError, session.isFetching, session.isSuccess]);
+  useEffect(() => {
+    const resetEntry = () => setEntryAuthenticated(false);
+    window.addEventListener('popstate', resetEntry);
+    window.addEventListener('pageshow', resetEntry);
+    return () => {
+      window.removeEventListener('popstate', resetEntry);
+      window.removeEventListener('pageshow', resetEntry);
+    };
+  }, []);
+  const completeLogin = (nextSession: AdminSession) => {
+    client.setQueryData(getGetAdminSessionQueryKey(), nextSession);
+    setEntryAuthenticated(true);
+    client.invalidateQueries({ queryKey: getGetAdminSessionQueryKey() });
+  };
+  if (!entryAuthenticated) return <AdminLogin onLoggedIn={completeLogin} />;
+  if (session.isPending || session.isFetching) return <Shell><div className="min-h-[100dvh] p-8"><div className="h-5 w-36 animate-pulse" style={{ background: 'var(--surface-2)' }} /><div className="mt-16 h-10 w-72 animate-pulse" style={{ background: 'var(--surface-2)' }} /></div></Shell>;
+  if (session.isError || !authenticated) return <AdminLogin onLoggedIn={completeLogin} />;
   const forceLoggedOut = () => {
     setCsrfTokenGetter(null);
     client.setQueryData(getGetAdminSessionQueryKey(), { authenticated: false });
-    setLocation('/admin');
+    setLocation('/');
   };
   const logoutNow = () => logout.mutate(undefined, {
     onSuccess: forceLoggedOut,
