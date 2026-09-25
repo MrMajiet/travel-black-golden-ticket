@@ -724,18 +724,21 @@ function StandingsTable({ standings }: { standings: Standings }) {
    */
   const [jumpToken, setJumpToken] = useState(0);
   const jumpTarget = useRef<number | null>(null);
-  const jumpBlock = useRef<'center' | 'end'>('center');
+  const jumpBlock = useRef<'start' | 'center' | 'end'>('center');
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [inputFocused, setInputFocused] = useState(false);
   const jumpTo = (position: number) => {
     jumpTarget.current = position;
     const index = flat.findIndex((item) => item.position === position);
     if (index >= 0) {
+      const isFirst = index === 0;
       const isLast = index === flat.length - 1;
-      jumpBlock.current = isLast ? 'end' : 'center';
+      jumpBlock.current = isLast ? 'end' : isFirst ? 'start' : 'center';
       setFocus(isLast
         ? { lo: Math.max(1, position - 9), hi: position }
-        : { lo: Math.max(1, position - 5), hi: Math.min(flat.length, position + 5) });
+        : isFirst
+          ? { lo: position, hi: Math.min(flat.length, position + 9) }
+          : { lo: Math.max(1, position - 5), hi: Math.min(flat.length, position + 5) });
       setPage(Math.floor(index / PAGE_SIZE) + 1);
     }
     setOpen(position);
