@@ -227,7 +227,7 @@ function Preloader() {
   if (gone) return null;
   return (
     <div className={`tb-preloader ${out ? 'is-out' : ''}`} aria-hidden="true">
-      <div className="tb-preloader-inner">
+      <div className="tb-preloader-inner flex flex-col items-center">
         <BrandLockup width={150} />
         <div className="tb-preloader-bar" />
       </div>
@@ -676,6 +676,9 @@ function StandingsTable({ standings }: { standings: Standings }) {
   const [page, setPage] = useState(1);
   const [focus, setFocus] = useState<{ lo: number; hi: number } | null>(null);
   const [searchFailed, setSearchFailed] = useState(false);
+  const [pageInput, setPageInput] = useState('');
+  const [pageError, setPageError] = useState('');
+  const [pageDropdownOpen, setPageDropdownOpen] = useState(false);
   const PAGE_SIZE = 20;
 
   const flat = useMemo(() => standings.packs.flatMap((pack) => pack.entries), [standings]);
@@ -882,6 +885,54 @@ function StandingsTable({ standings }: { standings: Standings }) {
           )}
         </div>
 
+        {pageCount > 1 && (
+          <nav className="mb-7 flex items-center justify-end" aria-label="Leaderboard pages top">
+            <button
+              type="button"
+              data-testid="toggle-page-nav"
+              onClick={() => setPageDropdownOpen((current) => !current)}
+              aria-expanded={pageDropdownOpen}
+              aria-controls="list-page-nav"
+              className="tb-cap flex items-center gap-2"
+              style={{ color: 'var(--gold-400)', background: 'transparent', border: 0, padding: 0, cursor: 'pointer' }}
+            >
+              Page {pageIndex} of {pageCount}
+              <ChevronDown size={13} className={`transition-transform duration-300 ${pageDropdownOpen ? 'rotate-180' : ''}`} />
+            </button>
+            {pageDropdownOpen && (
+              <div className="ml-4 flex items-center gap-3">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  value={pageInput}
+                  onChange={(e) => { setPageInput(e.target.value.replace(/[^0-9]/g, '')); setPageError(''); }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      const num = parseInt(pageInput, 10);
+                      if (isNaN(num) || num < 1 || num > pageCount) {
+                        setPageError(`Enter a number between 1 and ${pageCount}`);
+                      } else {
+                        setFocus(null);
+                        setPage(num);
+                        setPageInput('');
+                        setPageError('');
+                        setPageDropdownOpen(false);
+                        goToStandingsTop();
+                      }
+                    }
+                  }}
+                  placeholder={`Enter a number between 1 and ${pageCount}`}
+                  aria-label="Go to page"
+                  className="tb-input px-2 py-1 text-center"
+                  style={{ width: '8rem', fontFamily: 'var(--app-font-mono)', fontSize: '0.6875rem', letterSpacing: '0.18em', textTransform: 'uppercase' }}
+                />
+                {pageError && <span className="tb-pager-cap" style={{ color: 'var(--red-400)' }}>{pageError}</span>}
+              </div>
+            )}
+          </nav>
+        )}
+
         <div className="tb-panel px-3 py-2 sm:px-5 sm:py-3">
           <div className="tb-grid tb-axis" aria-hidden="true">
             <div />
@@ -1026,7 +1077,7 @@ function PublicLoading() {
   return (
     <Shell>
       <div className="grid min-h-[100dvh] place-items-center px-6">
-        <div className="text-center">
+        <div className="flex flex-col items-center text-center">
           <BrandLockup width={150} />
           <div className="tb-preloader-bar" />
           <p data-testid="status-public-loading" className="eyebrow eyebrow-quiet mt-6">Opening the live board</p>

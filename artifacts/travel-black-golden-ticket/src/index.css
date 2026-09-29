@@ -305,7 +305,7 @@
 @keyframes tb-fade-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 
 .tb-preloader-bar {
-  margin: 1.75rem auto 0;
+  margin: 1.75rem 0 0;
   width: 148px;
   height: 1px;
   background: var(--gold-900);
