@@ -45,7 +45,7 @@ import {
   type Settings,
   type Standings,
 } from '@workspace/api-client-react';
-import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, CircleAlert, FileText, History, KeyRound, LockKeyhole, LogOut, Minus, RotateCcw, Save, SearchX, Settings2, Trash2, Trophy, Upload, UsersRound, X } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, ChevronRight, CircleAlert, FileText, History, KeyRound, LockKeyhole, LogOut, Minus, RotateCcw, Save, SearchX, Settings2, Trash2, Trophy, Upload, UsersRound, X } from 'lucide-react';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ErrorBoundary } from '@/components/error-boundary';
@@ -860,78 +860,79 @@ function StandingsTable({ standings }: { standings: Standings }) {
           </div>
         )}
 
-        <div className="mb-7">
-          <button
-            type="button"
-            data-testid="toggle-guide"
-            onClick={() => setGuideOpen((current) => !current)}
-            aria-expanded={guideOpen}
-            aria-controls="list-read-the-board"
-            className="tb-cap flex items-center gap-2"
-            style={{ color: 'var(--gold-400)', background: 'transparent', border: 0, padding: 0, cursor: 'pointer' }}
-          >
-            How to read this
-            <ChevronDown size={13} className={`transition-transform duration-300 ${guideOpen ? 'rotate-180' : ''}`} />
-          </button>
-          {guideOpen && (
-            <ul id="list-read-the-board" className="tb-guide mt-3 max-w-[64ch] list-disc space-y-1 pl-5 text-[13px] leading-relaxed" style={{ color: 'var(--pearl-dim)' }}>
-              <li>Front: Your marker sits on the road according to how far you are from the consultant out front.</li>
-              <li>Behind: How many km's behind you are to the person infront of you.</li>
+        <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <button
+              type="button"
+              data-testid="toggle-guide"
+              onClick={() => setGuideOpen((current) => !current)}
+              aria-expanded={guideOpen}
+              aria-controls="list-read-the-board"
+              className="tb-cap flex items-center gap-2"
+              style={{ color: 'var(--gold-400)', background: 'transparent', border: 0, padding: 0, cursor: 'pointer' }}
+            >
+              How to read this
+              <ChevronDown size={13} className={`transition-transform duration-300 ${guideOpen ? 'rotate-180' : ''}`} />
+            </button>
+            {guideOpen && (
+              <ul id="list-read-the-board" className="tb-guide mt-3 max-w-[64ch] list-disc space-y-1 pl-5 text-[13px] leading-relaxed" style={{ color: 'var(--pearl-dim)' }}>
+                <li>Front: Your marker sits on the road according to how far you are from the consultant out front.</li>
+                <li>Behind: How many km's behind you are to the person infront of you.</li>
                 <li>Where markers bunch together, that stretch of road is a real fight.</li>
                 <li>The up/down arrow is how many places you've moved up/down in the race.</li>
                 <li>The dash means you've maintained your place in the race.</li>
                 <li>No booking values appear anywhere on this page, not yours and not anyone else's.</li>
-            </ul>
+              </ul>
+            )}
+          </div>
+          {pageCount > 1 && (
+            <nav className="flex items-center" aria-label="Leaderboard pages top">
+              <button
+                type="button"
+                data-testid="toggle-page-nav"
+                onClick={() => setPageDropdownOpen((current) => !current)}
+                aria-expanded={pageDropdownOpen}
+                aria-controls="list-page-nav"
+                className="tb-cap flex items-center gap-2"
+                style={{ color: 'var(--gold-400)', background: 'transparent', border: 0, padding: 0, cursor: 'pointer' }}
+              >
+                Page {pageIndex} of {pageCount}
+                <ChevronRight size={13} className={`transition-transform duration-300 ${pageDropdownOpen ? 'rotate-180' : ''}`} />
+              </button>
+              {pageDropdownOpen && (
+                <div className="ml-4 flex items-center gap-3">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    value={pageInput}
+                    onChange={(e) => { setPageInput(e.target.value.replace(/[^0-9]/g, '')); setPageError(''); }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        const num = parseInt(pageInput, 10);
+                        if (isNaN(num) || num < 1 || num > pageCount) {
+                          setPageError(`Enter a number between 1 and ${pageCount}`);
+                        } else {
+                          setFocus(null);
+                          setPage(num);
+                          setPageInput('');
+                          setPageError('');
+                          setPageDropdownOpen(false);
+                          goToStandingsTop();
+                        }
+                      }
+                    }}
+                    placeholder={`Enter a number between 1 and ${pageCount}`}
+                    aria-label="Go to page"
+                    className="tb-input px-2 py-1 text-center"
+                    style={{ width: '8rem', fontFamily: 'var(--app-font-mono)', fontSize: '0.6875rem', letterSpacing: '0.18em', textTransform: 'uppercase' }}
+                  />
+                  {pageError && <span className="tb-pager-cap" style={{ color: 'var(--red-400)' }}>{pageError}</span>}
+                </div>
+              )}
+            </nav>
           )}
         </div>
-
-        {pageCount > 1 && (
-          <nav className="mb-7 flex items-center justify-end" aria-label="Leaderboard pages top">
-            <button
-              type="button"
-              data-testid="toggle-page-nav"
-              onClick={() => setPageDropdownOpen((current) => !current)}
-              aria-expanded={pageDropdownOpen}
-              aria-controls="list-page-nav"
-              className="tb-cap flex items-center gap-2"
-              style={{ color: 'var(--gold-400)', background: 'transparent', border: 0, padding: 0, cursor: 'pointer' }}
-            >
-              Page {pageIndex} of {pageCount}
-              <ChevronDown size={13} className={`transition-transform duration-300 ${pageDropdownOpen ? 'rotate-180' : ''}`} />
-            </button>
-            {pageDropdownOpen && (
-              <div className="ml-4 flex items-center gap-3">
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  value={pageInput}
-                  onChange={(e) => { setPageInput(e.target.value.replace(/[^0-9]/g, '')); setPageError(''); }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      const num = parseInt(pageInput, 10);
-                      if (isNaN(num) || num < 1 || num > pageCount) {
-                        setPageError(`Enter a number between 1 and ${pageCount}`);
-                      } else {
-                        setFocus(null);
-                        setPage(num);
-                        setPageInput('');
-                        setPageError('');
-                        setPageDropdownOpen(false);
-                        goToStandingsTop();
-                      }
-                    }
-                  }}
-                  placeholder={`Enter a number between 1 and ${pageCount}`}
-                  aria-label="Go to page"
-                  className="tb-input px-2 py-1 text-center"
-                  style={{ width: '8rem', fontFamily: 'var(--app-font-mono)', fontSize: '0.6875rem', letterSpacing: '0.18em', textTransform: 'uppercase' }}
-                />
-                {pageError && <span className="tb-pager-cap" style={{ color: 'var(--red-400)' }}>{pageError}</span>}
-              </div>
-            )}
-          </nav>
-        )}
 
         <div className="tb-panel px-3 py-2 sm:px-5 sm:py-3">
           <div className="tb-grid tb-axis" aria-hidden="true">
