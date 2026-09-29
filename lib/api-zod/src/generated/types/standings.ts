@@ -40,10 +40,4 @@ export interface Standings {
   biggestClimber: Climber | null;
   /** @maxItems 1000 */
   packs: Pack[];
-  /**
-     * Reporting period of the live snapshot, which is the most recent import. The board's date axis is drawn from this period alone and never mixes in the periods of earlier imports.
-     * @minLength 1
-     * @maxLength 200
-     */
-  reportingPeriod: string;
 }

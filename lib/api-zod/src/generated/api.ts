@@ -63,14 +63,9 @@ export const getStandingsResponsePacksItemEntriesItemBackKmMin = 0;
 export const getStandingsResponsePacksItemEntriesItemXPctMin = 0;
 export const getStandingsResponsePacksItemEntriesItemXPctMax = 100;
 
-
-export const getStandingsResponsePacksItemEntriesItemHistoryMax = 60;
-
 export const getStandingsResponsePacksItemEntriesMax = 1000;
 
 export const getStandingsResponsePacksMax = 1000;
-
-export const getStandingsResponseReportingPeriodMax = 200;
 
 
 
@@ -103,11 +98,9 @@ export const GetStandingsResponse = zod.object({
   "backKm": zod.number().min(getStandingsResponsePacksItemEntriesItemBackKmMin),
   "xPct": zod.number().min(getStandingsResponsePacksItemEntriesItemXPctMin).max(getStandingsResponsePacksItemEntriesItemXPctMax),
   "movement": zod.number().int(),
-  "isNew": zod.boolean(),
-  "history": zod.array(zod.number().int().min(1).nullable()).max(getStandingsResponsePacksItemEntriesItemHistoryMax).describe('One entry per standings update in the window, oldest first. The position is null when the consultant was not on the board for that update, so the gaps line up with the update they belong to. The board\'s date axis is drawn from the top-level reportingPeriod and is never mixed with the periods of earlier imports.')
+  "isNew": zod.boolean()
 }).describe('A public board row. Booking values are never part of any PublicEntry; only distances, positions and movement are serialised.')).max(getStandingsResponsePacksItemEntriesMax)
-})).max(getStandingsResponsePacksMax),
-  "reportingPeriod": zod.string().min(1).max(getStandingsResponseReportingPeriodMax).describe('Reporting period of the live snapshot, which is the most recent import. The board\'s date axis is drawn from this period alone and never mixes in the periods of earlier imports.')
+})).max(getStandingsResponsePacksMax)
 })
 
 

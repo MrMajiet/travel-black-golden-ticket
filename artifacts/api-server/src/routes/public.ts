@@ -37,7 +37,6 @@ router.get("/standings", async (req, res): Promise<void> => {
     res.json(
       GetStandingsResponse.parse({
         updatedLabel: settings.updatedLabel,
-        reportingPeriod: settings.updatedLabel,
         cadence: settings.cadenceLabel,
         opensAt: settings.opensAt,
         closesAt: settings.closesAt,
@@ -53,26 +52,22 @@ router.get("/standings", async (req, res): Promise<void> => {
     return;
   }
 
-  // The five most recent updates, oldest first. Positions are aligned to this
-  // fixed window and left null wherever the consultant was not on the board,
-  // so the chart never bridges a change that never happened. The board's date
-  // axis is not derived from these snapshots: it comes from the live
-  // snapshot's own reporting period, so only the latest import dates itself.
-  const window = (await getPreviousSnapshots()).slice(0, 5).reverse();
-  const windowRows = await Promise.all(
-    window.map(async (item) => {
-      const rows = await db.select().from(entriesTable).where(eq(entriesTable.snapshotId, item.id));
-      return new Map(rows.map((row) => [`${row.consultant}\u0000${row.company}`, row.position]));
-    }),
-  );
-  const previousByKey = windowRows.at(-2) ?? new Map<string, number>();
+  // Movement is the change since the update before this one, which is all the
+  // board needs to place an arrow next to a consultant. This used to load the
+  // five most recent snapshots and build a null-aligned position history for
+  // a chart that no longer exists, so the extra snapshots and the alignment
+  // work are gone; the second newest is the only one that still earns a query.
+  const previous = (await getPreviousSnapshots())[1];
+  const previousRows = previous
+    ? await db.select().from(entriesTable).where(eq(entriesTable.snapshotId, previous.id))
+    : [];
+  const previousByKey = new Map(previousRows.map((row) => [`${row.consultant}\u0000${row.company}`, row.position]));
   const values = entries.map((entry) => Number(entry.value));
   const spread = values[0] - values[values.length - 1];
   const perKm = spread / settings.routeKm;
   const entriesWithExtras = entries.map((entry, index) => {
     const key = `${entry.consultant}\u0000${entry.company}`;
     const previousPosition = previousByKey.get(key);
-    const history = windowRows.map((positions) => positions.get(key) ?? null);
     const gapKm = index === 0 ? null : spread === 0 ? 0 : Math.max(1, Math.round((values[index - 1] - values[index]) / perKm));
     return {
       position: entry.position,
@@ -83,7 +78,6 @@ router.get("/standings", async (req, res): Promise<void> => {
       xPct: spread === 0 ? 100 : 8 + 92 * (1 - (values[0] - values[index]) / spread),
       movement: previousPosition === undefined ? 0 : previousPosition - entry.position,
       isNew: previousPosition === undefined,
-      history,
     };
   });
   const packGroups = spread === 0
@@ -103,14 +97,11 @@ router.get("/standings", async (req, res): Promise<void> => {
   const packs = packGroups.map((group) => ({
     name: group.name,
     count: group.entries.length,
-    entries: group.entries.map((entry) => publicEntry(entry, { backKm: entry.backKm, xPct: entry.xPct, history: entry.history })),
+    entries: group.entries.map((entry) => publicEntry(entry, { backKm: entry.backKm, xPct: entry.xPct })),
   }));
   res.json(
     GetStandingsResponse.parse({
       updatedLabel: isoDateLabel(snapshot.publishedAt),
-      // The live snapshot is the most recent import, so its own reporting
-      // period is the only period the board dates itself with.
-      reportingPeriod: snapshot.label.trim() || isoDateLabel(snapshot.publishedAt),
       cadence: settings.cadenceLabel,
       opensAt: settings.opensAt,
       closesAt: settings.closesAt,
