@@ -606,125 +606,13 @@ function Movement({ value, isNew }: { value: number; isNew?: boolean }) {
   return <span className="tb-mv"><Minus size={11} strokeWidth={2} /></span>;
 }
 
-const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-
-/**
- * The date axis is built from the live snapshot's reporting period alone and
- * never from the periods of earlier imports, so its two ends always describe
- * one continuous month that reads left to right. Previously each end carried
- * its own snapshot's period, which could put an earlier period on the right
- * of the axis and made the chart impossible to read against the dates.
- */
-function monthSpan(reportingPeriod: string, fallback: string): { from: string; to: string } {
-  const read = (text: string) => {
-    // Pick the month that appears earliest in the text, so a period that runs
-    // across a month boundary is drawn as the month it started in.
-    let at = Number.POSITIVE_INFINITY;
-    let monthIndex = -1;
-    for (const [index, name] of MONTH_NAMES.entries()) {
-      const found = text.search(new RegExp(name, 'i'));
-      if (found !== -1 && found < at) {
-        at = found;
-        monthIndex = index;
-      }
-    }
-    const year = /\b(20\d{2})\b/.exec(text)?.[1];
-    if (!year || monthIndex === -1) return null;
-    const stamp = (day: number) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-      .format(new Date(Number(year), monthIndex, day));
-    return { from: stamp(1), to: stamp(new Date(Number(year), monthIndex + 1, 0).getDate()) };
-  };
-  return read(reportingPeriod) ?? read(fallback) ?? { from: reportingPeriod, to: reportingPeriod };
-}
-
-function Sparkline({ history, axis, total }: { history: Array<number | null>; axis: { from: string; to: string }; total: number }) {
-  const scored = history.filter((position): position is number => position !== null);
-  if (scored.length === 0) return null;
-
-  const best = Math.min(...scored);
-  const worst = Math.max(...scored);
-  const held = best === worst;
-  // A flat run is padded by a place either side so the marker sits inside the
-  // frame. The axis still names the position being held, so nothing is implied
-  // that did not happen.
-  const floor = Math.max(1, held ? best - 1 : best);
-  const ceiling = Math.min(Math.max(total, floor + 1), held ? worst + 1 : worst);
-  const span = Math.max(1, ceiling - floor);
-
-  const W = 216, H = 66, L = 26, R = 12, T = 7, B = 7;
-  const plotW = W - L - R;
-  const plotH = H - T - B;
-  const xAt = (index: number) => L + (index / Math.max(1, history.length - 1)) * plotW;
-  const yAt = (position: number) => T + ((position - floor) / span) * plotH;
-
-  // A consultant who was not on the board for an older update breaks the run
-  // instead of being bridged, so the line never invents a change.
-  const runs: Array<Array<{ index: number; position: number }>> = [];
-  history.forEach((position, index) => {
-    if (position === null) return;
-    const tail = runs[runs.length - 1];
-    if (tail && tail[tail.length - 1].index === index - 1) tail.push({ index, position });
-    else runs.push([{ index, position }]);
-  });
-
-  const firstIndex = runs[0][0].index;
-  const latestIndex = runs[runs.length - 1][runs[runs.length - 1].length - 1].index;
-  const firstPosition = history[firstIndex] as number;
-  const latestPosition = history[latestIndex] as number;
-  const change = latestPosition - firstPosition;
-  const summary = held
-    ? `Held ${ordinal(best)} across all ${history.length} updates.`
-    : `${ordinal(firstPosition)} to ${ordinal(latestPosition)}, ${change < 0 ? 'up' : 'down'} ${Math.abs(change)} place${Math.abs(change) === 1 ? '' : 's'} over ${history.length} updates.`;
-
-  return (
-    <figure className="tb-spark">
-      <svg
-        width={W}
-        height={H}
-        viewBox={`0 0 ${W} ${H}`}
-        role="img"
-        aria-label={`Position over the last ${history.length} updates, from ${axis.from} to ${axis.to}. ${summary}`}
-      >
-        {[floor, ceiling].map((rank) => (
-          <g key={rank}>
-            <line x1={L} y1={yAt(rank)} x2={W - R} y2={yAt(rank)} stroke="var(--hair)" strokeWidth="1" />
-            <text x={L - 6} y={yAt(rank) + 3} textAnchor="end" className="tb-spark-tick">{rank}</text>
-          </g>
-        ))}
-        {runs.map((run, runIndex) => (
-          <polyline
-            key={runIndex}
-            className="tb-spark-path"
-            points={run.map((point) => `${xAt(point.index)},${yAt(point.position)}`).join(' ')}
-            fill="none"
-            stroke="var(--gold-400)"
-            strokeWidth="1.6"
-            strokeLinejoin="round"
-            strokeLinecap="round"
-          />
-        ))}
-        {runs.flat().map((point) => (
-          <circle key={point.index} cx={xAt(point.index)} cy={yAt(point.position)} r="2.6" fill="var(--gold-200)" />
-        ))}
-      </svg>
-      <div className="tb-spark-dates">
-        <span>{axis.from}</span>
-        <span>{axis.to}</span>
-      </div>
-      <figcaption className="tb-spark-note">{summary}</figcaption>
-    </figure>
-  );
-}
-
-function StandingsRow({ entry, ahead, behind, total, tight, open, highlight, axis, onToggle }: {
+function StandingsRow({ entry, ahead, behind, tight, open, highlight, onToggle }: {
   entry: Pack['entries'][number];
   ahead?: Pack['entries'][number];
   behind?: Pack['entries'][number];
-  total: number;
   tight: boolean;
   open: boolean;
   highlight: boolean;
-  axis: { from: string; to: string };
   onToggle: () => void;
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
@@ -739,7 +627,6 @@ function StandingsRow({ entry, ahead, behind, total, tight, open, highlight, axi
 
   const x = Math.max(8, Math.min(100, entry.xPct));
   const gapLabel = entry.gapKm === null || entry.position === 1 ? 'Out front' : entry.gapKm === 0 ? 'Level' : `+${km(entry.gapKm)}`;
-  const history = entry.history ?? [];
 
   return (
     <div ref={ref} data-testid={`row-standing-${entry.position}`} data-standing-block="true" data-standing-position={entry.position}>
@@ -776,12 +663,6 @@ function StandingsRow({ entry, ahead, behind, total, tight, open, highlight, axi
               : <div>Last on the road. Everything to gain.</div>}
             <div>{entry.backKm === 0 ? 'At the front of the field.' : `${km(entry.backKm)} from the front.`}</div>
           </div>
-          {history.length > 1 && (
-            <div className="grid gap-1.5">
-              <span className="tb-cap">Position, last {history.length} updates</span>
-              <Sparkline history={history} axis={axis} total={total} />
-            </div>
-          )}
         </div>
       )}
     </div>
@@ -799,9 +680,6 @@ function StandingsTable({ standings }: { standings: Standings }) {
   const PAGE_SIZE = 20;
 
   const flat = useMemo(() => standings.packs.flatMap((pack) => pack.entries), [standings]);
-  // One axis for the whole board, drawn from the live snapshot's reporting
-  // period only, so every consultant's chart is read against the same window.
-  const axis = useMemo(() => monthSpan(standings.reportingPeriod, standings.updatedLabel), [standings.reportingPeriod, standings.updatedLabel]);
   const normalized = searchableText(query);
   const matches = normalized.length >= 2
     ? flat.filter((entry) => searchableText(`${entry.consultant} ${entry.company}`).includes(normalized))
@@ -997,8 +875,10 @@ function StandingsTable({ standings }: { standings: Standings }) {
             <ul id="list-read-the-board" className="tb-guide mt-3 max-w-[64ch] list-disc space-y-1 pl-5 text-[13px] leading-relaxed" style={{ color: 'var(--pearl-dim)' }}>
               <li>Front: Your marker sits on the road according to how far you are from the consultant out front.</li>
               <li>Behind: How many km's behind you are to the person infront of you.</li>
-              <li>Where markers bunch together, that stretch of road is a real fight.</li>
-              <li>No booking values appear anywhere on this page, not yours and not anyone else's.</li>
+                <li>Where markers bunch together, that stretch of road is a real fight.</li>
+                <li>The up/down arrow is how many places you've moved up/down in the race.</li>
+                <li>The dash means you've maintained your place in the race.</li>
+                <li>No booking values appear anywhere on this page, not yours and not anyone else's.</li>
             </ul>
           )}
         </div>
@@ -1032,11 +912,9 @@ function StandingsTable({ standings }: { standings: Standings }) {
                       entry={entry}
                       ahead={globalIndex > 0 ? flat[globalIndex - 1] : undefined}
                       behind={flat[globalIndex + 1]}
-                      total={flat.length}
                       tight={!solo && index > 0}
                       highlight={matches.some((match) => match.position === entry.position)}
                       open={open === entry.position}
-                      axis={axis}
                       onToggle={() => setOpen(open === entry.position ? null : entry.position)}
                     />
                   );

@@ -775,30 +775,6 @@
 
 .tb-guide { animation: tb-fade-up 0.4s cubic-bezier(.16,.84,.32,1) both; }
 
-.tb-spark-path {
-  stroke-dasharray: 320;
-  stroke-dashoffset: 320;
-  animation: tb-draw 0.9s cubic-bezier(.16,.84,.32,1) 0.1s forwards;
-}
-@keyframes tb-draw { to { stroke-dashoffset: 0; } }
-
-.tb-spark { margin: 0; display: grid; gap: 0.3rem; justify-items: stretch; }
-.tb-spark svg { display: block; width: 100%; max-width: 216px; height: auto; }
-.tb-spark-tick {
-  font-family: var(--app-font-mono);
-  font-size: 0.5625rem;
-  letter-spacing: 0.08em;
-  fill: var(--pearl-faint);
-}
-.tb-spark-dates {
-  display: flex; justify-content: space-between; gap: 1rem;
-  max-width: 216px;
-  font-family: var(--app-font-mono);
-  font-size: 0.5625rem; letter-spacing: 0.08em; color: var(--pearl-faint);
-}
-.tb-spark-dates span:last-child { text-align: right; }
-.tb-spark-note { font-size: 0.75rem; color: var(--pearl-dim); }
-
 @media (max-width: 720px) {
   .tb-grid {
     grid-template-columns: 2rem 1fr 2.5rem;
