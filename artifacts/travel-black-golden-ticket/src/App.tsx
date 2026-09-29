@@ -68,7 +68,6 @@ const ASSET_CREST = '/brand/travelblackemblempearl.png';
 
 const fallbackStandings: Standings = {
   updatedLabel: 'Standings update · 14 June 2025, 09:00 SAST',
-  reportingPeriod: 'June 2025',
   cadence: 'Updated every Monday at 09:00 SAST',
   opensAt: '2025-01-01T00:00:00+02:00',
   closesAt: '2025-12-31T23:59:59+02:00',
@@ -79,9 +78,9 @@ const fallbackStandings: Standings = {
   tightestFight: { a: 'Ava Mokoena', b: 'Liam Botha', km: 8.4 },
   biggestClimber: { name: 'Thando Ndlovu', places: 7 },
   packs: [
-    { name: 'The lead pack', count: 3, entries: [{ position: 1, consultant: 'Ava Mokoena', company: 'Luxe Routes', gapKm: null, backKm: 0, xPct: 100, movement: 0, isNew: false, history: [3, 2, 2, 1, 1] }, { position: 2, consultant: 'Liam Botha', company: 'The Travel Atelier', gapKm: 8.4, backKm: 8.4, xPct: 92, movement: 1, isNew: false, history: [1, 1, 3, 3, 2] }, { position: 3, consultant: 'Thando Ndlovu', company: 'Kalahari House', gapKm: 21.8, backKm: 30.2, xPct: 79, movement: 7, isNew: true, history: [null, 10, 9, 7, 5] }] },
-    { name: 'The chasing pack', count: 4, entries: [{ position: 4, consultant: 'Mia Jacobs', company: 'North & Wild', gapKm: 39.2, backKm: 69.4, xPct: 62, movement: -1, isNew: false, history: [2, 3, 4, 3, 4] }, { position: 5, consultant: 'Kea Molefe', company: 'Sable & Coast', gapKm: 12.9, backKm: 82.3, xPct: 55, movement: 2, isNew: false, history: [8, 7, 7, 6, 5] }, { position: 6, consultant: 'Owen Naidoo', company: 'Rare Earth Travel', gapKm: 9.1, backKm: 91.4, xPct: 51, movement: -2, isNew: false, history: [4, 4, 5, 5, 6] }, { position: 7, consultant: 'Laila Khan', company: 'Blue Hour Journeys', gapKm: 14.5, backKm: 105.9, xPct: 42, movement: 0, isNew: false, history: [7, 8, 8, 7, 7] }] },
-    { name: 'The back of the field', count: 4, entries: [{ position: 8, consultant: 'Sizwe Dlamini', company: 'Contour Travel', gapKm: 80.2, backKm: 186.1, xPct: 30, movement: 3, isNew: false, history: [12, 11, 11, 10, 8] }, { position: 9, consultant: 'Nina van Wyk', company: 'Atlas & Ash', gapKm: 13.3, backKm: 199.4, xPct: 20, movement: -1, isNew: false, history: [6, 6, 9, 9, 9] }, { position: 10, consultant: 'Noah Petersen', company: 'Golden Mile', gapKm: 11.7, backKm: 211.1, xPct: 14, movement: 1, isNew: false, history: [11, 12, 10, 11, 10] }, { position: 11, consultant: 'Zanele Radebe', company: 'Juniper Journeys', gapKm: 15.6, backKm: 226.7, xPct: 7, movement: -3, isNew: false, history: [5, 5, 6, 8, 11] }] },
+    { name: 'The lead pack', count: 3, entries: [{ position: 1, consultant: 'Ava Mokoena', company: 'Luxe Routes', gapKm: null, backKm: 0, xPct: 100, movement: 0, isNew: false }, { position: 2, consultant: 'Liam Botha', company: 'The Travel Atelier', gapKm: 8.4, backKm: 8.4, xPct: 92, movement: 1, isNew: false }, { position: 3, consultant: 'Thando Ndlovu', company: 'Kalahari House', gapKm: 21.8, backKm: 30.2, xPct: 79, movement: 7, isNew: true }] },
+    { name: 'The chasing pack', count: 4, entries: [{ position: 4, consultant: 'Mia Jacobs', company: 'North & Wild', gapKm: 39.2, backKm: 69.4, xPct: 62, movement: -1, isNew: false }, { position: 5, consultant: 'Kea Molefe', company: 'Sable & Coast', gapKm: 12.9, backKm: 82.3, xPct: 55, movement: 2, isNew: false }, { position: 6, consultant: 'Owen Naidoo', company: 'Rare Earth Travel', gapKm: 9.1, backKm: 91.4, xPct: 51, movement: -2, isNew: false }, { position: 7, consultant: 'Laila Khan', company: 'Blue Hour Journeys', gapKm: 14.5, backKm: 105.9, xPct: 42, movement: 0, isNew: false }] },
+    { name: 'The back of the field', count: 4, entries: [{ position: 8, consultant: 'Sizwe Dlamini', company: 'Contour Travel', gapKm: 80.2, backKm: 186.1, xPct: 30, movement: 3, isNew: false }, { position: 9, consultant: 'Nina van Wyk', company: 'Atlas & Ash', gapKm: 13.3, backKm: 199.4, xPct: 20, movement: -1, isNew: false }, { position: 10, consultant: 'Noah Petersen', company: 'Golden Mile', gapKm: 11.7, backKm: 211.1, xPct: 14, movement: 1, isNew: false }, { position: 11, consultant: 'Zanele Radebe', company: 'Juniper Journeys', gapKm: 15.6, backKm: 226.7, xPct: 7, movement: -3, isNew: false }] },
   ],
 };
 

@@ -267,12 +267,6 @@ export interface PublicEntry {
   xPct: number;
   movement: number;
   isNew: boolean;
-  /**
-     * One entry per standings update in the window, oldest first. The position is null when the consultant was not on the board for that update, so the gaps line up with the update they belong to. The board's date axis is drawn from the top-level reportingPeriod and is never mixed with the periods of earlier imports.
-     * @maxItems 60
-     * @items.minimum 1
-     */
-  history: (number | null)[];
 }
 
 export interface Pack {
@@ -318,12 +312,6 @@ export interface Standings {
   biggestClimber: Climber | null;
   /** @maxItems 1000 */
   packs: Pack[];
-  /**
-     * Reporting period of the live snapshot, which is the most recent import. The board's date axis is drawn from this period alone and never mixes in the periods of earlier imports.
-     * @minLength 1
-     * @maxLength 200
-     */
-  reportingPeriod: string;
 }
 
 /**

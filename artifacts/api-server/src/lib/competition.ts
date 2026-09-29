@@ -145,7 +145,7 @@ export function isoDateLabel(value: Date): string {
 
 export function publicEntry(
   entry: Pick<ComputedPreviewEntry, "position" | "consultant" | "company" | "gapKm" | "movement" | "isNew">,
-  extra: { backKm: number; xPct: number; history: Array<number | null> },
+  extra: { backKm: number; xPct: number },
 ) {
   return {
     position: entry.position,
@@ -156,6 +156,5 @@ export function publicEntry(
     xPct: extra.xPct,
     movement: entry.movement,
     isNew: entry.isNew,
-    history: extra.history,
   };
 }
