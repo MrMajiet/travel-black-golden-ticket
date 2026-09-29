@@ -1020,11 +1020,20 @@ components:
           maxItems: 1000
           items:
             $ref: "#/components/schemas/Pack"
+        reportingPeriod:
+          type: string
+          description: >-
+            Reporting period of the live snapshot, which is the most recent
+            import. The board's date axis is drawn from this period alone and
+            never mixes in the periods of earlier imports.
+          minLength: 1
+          maxLength: 200
       required:
         - updatedLabel
         - cadence
         - opensAt
         - closesAt
+        - reportingPeriod
         - contactEmail
         - legendBody
         - consultantCount
@@ -1109,9 +1118,17 @@ components:
           type: boolean
         history:
           type: array
-          maxItems: 500
+          description: >-
+            One entry per standings update in the window, oldest first. The
+            position is null when the consultant was not on the board for that
+            update, so the gaps line up with the update they belong to. The
+            board's date axis is drawn from the top-level reportingPeriod and
+            is never mixed with the periods of earlier imports.
+          maxItems: 60
           items:
-            type: integer
+            type:
+              - integer
+              - "null"
             minimum: 1
       required:
         - position

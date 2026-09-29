@@ -68,6 +68,7 @@ const ASSET_CREST = '/brand/travelblackemblempearl.png';
 
 const fallbackStandings: Standings = {
   updatedLabel: 'Standings update · 14 June 2025, 09:00 SAST',
+  reportingPeriod: 'June 2025',
   cadence: 'Updated every Monday at 09:00 SAST',
   opensAt: '2025-01-01T00:00:00+02:00',
   closesAt: '2025-12-31T23:59:59+02:00',
@@ -78,7 +79,7 @@ const fallbackStandings: Standings = {
   tightestFight: { a: 'Ava Mokoena', b: 'Liam Botha', km: 8.4 },
   biggestClimber: { name: 'Thando Ndlovu', places: 7 },
   packs: [
-    { name: 'The lead pack', count: 3, entries: [{ position: 1, consultant: 'Ava Mokoena', company: 'Luxe Routes', gapKm: null, backKm: 0, xPct: 100, movement: 0, isNew: false, history: [3, 2, 2, 1, 1] }, { position: 2, consultant: 'Liam Botha', company: 'The Travel Atelier', gapKm: 8.4, backKm: 8.4, xPct: 92, movement: 1, isNew: false, history: [1, 1, 3, 3, 2] }, { position: 3, consultant: 'Thando Ndlovu', company: 'Kalahari House', gapKm: 21.8, backKm: 30.2, xPct: 79, movement: 7, isNew: true, history: [10, 9, 7, 5, 3] }] },
+    { name: 'The lead pack', count: 3, entries: [{ position: 1, consultant: 'Ava Mokoena', company: 'Luxe Routes', gapKm: null, backKm: 0, xPct: 100, movement: 0, isNew: false, history: [3, 2, 2, 1, 1] }, { position: 2, consultant: 'Liam Botha', company: 'The Travel Atelier', gapKm: 8.4, backKm: 8.4, xPct: 92, movement: 1, isNew: false, history: [1, 1, 3, 3, 2] }, { position: 3, consultant: 'Thando Ndlovu', company: 'Kalahari House', gapKm: 21.8, backKm: 30.2, xPct: 79, movement: 7, isNew: true, history: [null, 10, 9, 7, 5] }] },
     { name: 'The chasing pack', count: 4, entries: [{ position: 4, consultant: 'Mia Jacobs', company: 'North & Wild', gapKm: 39.2, backKm: 69.4, xPct: 62, movement: -1, isNew: false, history: [2, 3, 4, 3, 4] }, { position: 5, consultant: 'Kea Molefe', company: 'Sable & Coast', gapKm: 12.9, backKm: 82.3, xPct: 55, movement: 2, isNew: false, history: [8, 7, 7, 6, 5] }, { position: 6, consultant: 'Owen Naidoo', company: 'Rare Earth Travel', gapKm: 9.1, backKm: 91.4, xPct: 51, movement: -2, isNew: false, history: [4, 4, 5, 5, 6] }, { position: 7, consultant: 'Laila Khan', company: 'Blue Hour Journeys', gapKm: 14.5, backKm: 105.9, xPct: 42, movement: 0, isNew: false, history: [7, 8, 8, 7, 7] }] },
     { name: 'The back of the field', count: 4, entries: [{ position: 8, consultant: 'Sizwe Dlamini', company: 'Contour Travel', gapKm: 80.2, backKm: 186.1, xPct: 30, movement: 3, isNew: false, history: [12, 11, 11, 10, 8] }, { position: 9, consultant: 'Nina van Wyk', company: 'Atlas & Ash', gapKm: 13.3, backKm: 199.4, xPct: 20, movement: -1, isNew: false, history: [6, 6, 9, 9, 9] }, { position: 10, consultant: 'Noah Petersen', company: 'Golden Mile', gapKm: 11.7, backKm: 211.1, xPct: 14, movement: 1, isNew: false, history: [11, 12, 10, 11, 10] }, { position: 11, consultant: 'Zanele Radebe', company: 'Juniper Journeys', gapKm: 15.6, backKm: 226.7, xPct: 7, movement: -3, isNew: false, history: [5, 5, 6, 8, 11] }] },
   ],
@@ -605,24 +606,117 @@ function Movement({ value, isNew }: { value: number; isNew?: boolean }) {
   return <span className="tb-mv"><Minus size={11} strokeWidth={2} /></span>;
 }
 
-function Sparkline({ points, total }: { points: number[]; total: number }) {
-  if (points.length < 2) return null;
-  const W = 124, H = 36, P = 5;
-  const coords = points.map((rank, index) => [
-    P + (index / (points.length - 1)) * (W - 2 * P),
-    P + ((rank - 1) / Math.max(1, total - 1)) * (H - 2 * P),
-  ]);
-  const last = coords[coords.length - 1];
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/**
+ * The date axis is built from the live snapshot's reporting period alone and
+ * never from the periods of earlier imports, so its two ends always describe
+ * one continuous month that reads left to right. Previously each end carried
+ * its own snapshot's period, which could put an earlier period on the right
+ * of the axis and made the chart impossible to read against the dates.
+ */
+function monthSpan(reportingPeriod: string, fallback: string): { from: string; to: string } {
+  const read = (text: string) => {
+    // Pick the month that appears earliest in the text, so a period that runs
+    // across a month boundary is drawn as the month it started in.
+    let at = Number.POSITIVE_INFINITY;
+    let monthIndex = -1;
+    for (const [index, name] of MONTH_NAMES.entries()) {
+      const found = text.search(new RegExp(name, 'i'));
+      if (found !== -1 && found < at) {
+        at = found;
+        monthIndex = index;
+      }
+    }
+    const year = /\b(20\d{2})\b/.exec(text)?.[1];
+    if (!year || monthIndex === -1) return null;
+    const stamp = (day: number) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+      .format(new Date(Number(year), monthIndex, day));
+    return { from: stamp(1), to: stamp(new Date(Number(year), monthIndex + 1, 0).getDate()) };
+  };
+  return read(reportingPeriod) ?? read(fallback) ?? { from: reportingPeriod, to: reportingPeriod };
+}
+
+function Sparkline({ history, axis, total }: { history: Array<number | null>; axis: { from: string; to: string }; total: number }) {
+  const scored = history.filter((position): position is number => position !== null);
+  if (scored.length === 0) return null;
+
+  const best = Math.min(...scored);
+  const worst = Math.max(...scored);
+  const held = best === worst;
+  // A flat run is padded by a place either side so the marker sits inside the
+  // frame. The axis still names the position being held, so nothing is implied
+  // that did not happen.
+  const floor = Math.max(1, held ? best - 1 : best);
+  const ceiling = Math.min(Math.max(total, floor + 1), held ? worst + 1 : worst);
+  const span = Math.max(1, ceiling - floor);
+
+  const W = 216, H = 66, L = 26, R = 12, T = 7, B = 7;
+  const plotW = W - L - R;
+  const plotH = H - T - B;
+  const xAt = (index: number) => L + (index / Math.max(1, history.length - 1)) * plotW;
+  const yAt = (position: number) => T + ((position - floor) / span) * plotH;
+
+  // A consultant who was not on the board for an older update breaks the run
+  // instead of being bridged, so the line never invents a change.
+  const runs: Array<Array<{ index: number; position: number }>> = [];
+  history.forEach((position, index) => {
+    if (position === null) return;
+    const tail = runs[runs.length - 1];
+    if (tail && tail[tail.length - 1].index === index - 1) tail.push({ index, position });
+    else runs.push([{ index, position }]);
+  });
+
+  const firstIndex = runs[0][0].index;
+  const latestIndex = runs[runs.length - 1][runs[runs.length - 1].length - 1].index;
+  const firstPosition = history[firstIndex] as number;
+  const latestPosition = history[latestIndex] as number;
+  const change = latestPosition - firstPosition;
+  const summary = held
+    ? `Held ${ordinal(best)} across all ${history.length} updates.`
+    : `${ordinal(firstPosition)} to ${ordinal(latestPosition)}, ${change < 0 ? 'up' : 'down'} ${Math.abs(change)} place${Math.abs(change) === 1 ? '' : 's'} over ${history.length} updates.`;
+
   return (
-    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Position over the last ${points.length} updates`}>
-      <line x1="0" y1={P} x2={W} y2={P} stroke="var(--hair)" strokeWidth="1" />
-      <polyline className="tb-spark-path" points={coords.map((c) => c.join(',')).join(' ')} fill="none" stroke="var(--gold-400)" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" />
-      <circle cx={last[0]} cy={last[1]} r="3.2" fill="var(--gold-200)" />
-    </svg>
+    <figure className="tb-spark">
+      <svg
+        width={W}
+        height={H}
+        viewBox={`0 0 ${W} ${H}`}
+        role="img"
+        aria-label={`Position over the last ${history.length} updates, from ${axis.from} to ${axis.to}. ${summary}`}
+      >
+        {[floor, ceiling].map((rank) => (
+          <g key={rank}>
+            <line x1={L} y1={yAt(rank)} x2={W - R} y2={yAt(rank)} stroke="var(--hair)" strokeWidth="1" />
+            <text x={L - 6} y={yAt(rank) + 3} textAnchor="end" className="tb-spark-tick">{rank}</text>
+          </g>
+        ))}
+        {runs.map((run, runIndex) => (
+          <polyline
+            key={runIndex}
+            className="tb-spark-path"
+            points={run.map((point) => `${xAt(point.index)},${yAt(point.position)}`).join(' ')}
+            fill="none"
+            stroke="var(--gold-400)"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+        ))}
+        {runs.flat().map((point) => (
+          <circle key={point.index} cx={xAt(point.index)} cy={yAt(point.position)} r="2.6" fill="var(--gold-200)" />
+        ))}
+      </svg>
+      <div className="tb-spark-dates">
+        <span>{axis.from}</span>
+        <span>{axis.to}</span>
+      </div>
+      <figcaption className="tb-spark-note">{summary}</figcaption>
+    </figure>
   );
 }
 
-function StandingsRow({ entry, ahead, behind, total, tight, open, highlight, onToggle }: {
+function StandingsRow({ entry, ahead, behind, total, tight, open, highlight, axis, onToggle }: {
   entry: Pack['entries'][number];
   ahead?: Pack['entries'][number];
   behind?: Pack['entries'][number];
@@ -630,6 +724,7 @@ function StandingsRow({ entry, ahead, behind, total, tight, open, highlight, onT
   tight: boolean;
   open: boolean;
   highlight: boolean;
+  axis: { from: string; to: string };
   onToggle: () => void;
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
@@ -684,7 +779,7 @@ function StandingsRow({ entry, ahead, behind, total, tight, open, highlight, onT
           {history.length > 1 && (
             <div className="grid gap-1.5">
               <span className="tb-cap">Position, last {history.length} updates</span>
-              <Sparkline points={history} total={total} />
+              <Sparkline history={history} axis={axis} total={total} />
             </div>
           )}
         </div>
@@ -704,6 +799,9 @@ function StandingsTable({ standings }: { standings: Standings }) {
   const PAGE_SIZE = 20;
 
   const flat = useMemo(() => standings.packs.flatMap((pack) => pack.entries), [standings]);
+  // One axis for the whole board, drawn from the live snapshot's reporting
+  // period only, so every consultant's chart is read against the same window.
+  const axis = useMemo(() => monthSpan(standings.reportingPeriod, standings.updatedLabel), [standings.reportingPeriod, standings.updatedLabel]);
   const normalized = searchableText(query);
   const matches = normalized.length >= 2
     ? flat.filter((entry) => searchableText(`${entry.consultant} ${entry.company}`).includes(normalized))
@@ -938,6 +1036,7 @@ function StandingsTable({ standings }: { standings: Standings }) {
                       tight={!solo && index > 0}
                       highlight={matches.some((match) => match.position === entry.position)}
                       open={open === entry.position}
+                      axis={axis}
                       onToggle={() => setOpen(open === entry.position ? null : entry.position)}
                     />
                   );
