@@ -113,6 +113,7 @@ consistent with the settings data when the competition dates change:
 - `artifacts/api-server/src/lib/competition.ts` — distance calculations, pack grouping, settings bootstrap, and public response shaping.
 - `artifacts/api-server/src/lib/admin-auth.ts` — signed httpOnly admin session cookie and login rate limiting.
 - `lib/db/src/schema/` — Drizzle tables for settings, prizes, snapshots, and entries.
+- [`docs/SCHEMA.md`](docs/SCHEMA.md) - database diagram and a plain-English guide to every table.
 - `lib/api-spec/openapi.yaml` — source of truth for generated API hooks and server validation schemas.
 - `artifacts/api-server/test/public-standings.test.mjs` — regression test that ensures public JSON never includes booking values.
 
