@@ -922,10 +922,10 @@ function StandingsTable({ standings }: { standings: Standings }) {
                         }
                       }
                     }}
-                    placeholder={`Enter a number between 1 and ${pageCount}`}
+                    placeholder="Enter a number"
                     aria-label="Go to page"
-                    className="tb-input px-2 py-1 text-center"
-                    style={{ width: '8rem', fontFamily: 'var(--app-font-mono)', fontSize: '0.6875rem', letterSpacing: '0.18em', textTransform: 'uppercase' }}
+                  className="tb-input px-2 py-1 text-center"
+                  style={{ width: '10rem' }}
                   />
                   {pageError && <span className="tb-pager-cap" style={{ color: 'var(--red-400)' }}>{pageError}</span>}
                 </div>
