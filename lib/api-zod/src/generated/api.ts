@@ -508,7 +508,8 @@ export const PublishStandingsBody = zod.object({
 }).describe('One consultant\/agency pair with its confirmed booking value.')).min(1).max(publishStandingsBodyOneEntriesMax)
 }).and(zod.object({
   "confirmDropped": zod.boolean(),
-  "overrideWhenClosed": zod.boolean().optional().describe('Required to publish while the competition window is closed.')
+  "overrideWhenClosed": zod.boolean().optional().describe('Required to publish while the competition window is closed.'),
+  "confirmEarlierCutoff": zod.boolean().optional().describe('Required to publish a file whose cut-off month is earlier than the live board, which rewinds the race.')
 }))
 
 
@@ -521,6 +522,7 @@ export const publishStandingsResponsePublicUrlMax = 2048;
 export const PublishStandingsResponse = zod.object({
   "id": zod.number().int().min(1),
   "label": zod.string().min(1).max(publishStandingsResponseLabelMax),
+  "cutoffDate": zod.coerce.date().nullish().describe('Last booking date in the published file, derived from the upload.'),
   "publishedAt": zod.coerce.date(),
   "publicUrl": zod.string().min(1).max(publishStandingsResponsePublicUrlMax)
 }).describe('Canonical summary of a newly-published snapshot.')
@@ -636,9 +638,9 @@ export const createImportBodyReportingPeriodMax = 200;
 
 
 export const CreateImportBody = zod.object({
-  "file": zod.instanceof(File).describe('CSV roster upload, quote-aware with a header row.'),
-  "reportingPeriod": zod.string().max(createImportBodyReportingPeriodMax).optional()
-})
+  "file": zod.instanceof(File).describe('CSV bookings schedule, quote-aware with a header row. Must carry a booking date column alongside consultant, agency and value.'),
+  "reportingPeriod": zod.string().max(createImportBodyReportingPeriodMax).optional().describe('Optional label for the snapshot. Derived from the last booking date in the file when omitted.')
+}).describe('Each upload covers the whole competition from the opening date up to the month being added, so the file itself is the source of truth for the board.')
 
 
 export const createImportResponseImportInfoSourceFilenameMax = 255;
@@ -649,6 +651,9 @@ export const createImportResponseImportInfoRowCountMin = 0;
 
 export const createImportResponseImportInfoErrorCountMin = 0;
 
+
+export const createImportResponseCoverageMonthsItemRegExp = new RegExp('^[0-9]{4}-[0-9]{2}$');
+export const createImportResponseCoverageTotalLinesMin = 0;
 
 export const createImportResponseReportIssuesItemCodeMax = 100;
 
@@ -680,6 +685,8 @@ export const createImportResponseRowsItemCompanyMax = 200;
 export const createImportResponseRowsItemValueMin = 0;
 export const createImportResponseRowsItemValueMax = 1000000000;
 
+
+export const createImportResponseRowsItemMonthsItemRegExp = new RegExp('^[0-9]{4}-[0-9]{2}$');
 export const createImportResponseRowsItemErrorsItemCodeMax = 100;
 
 export const createImportResponseRowsItemErrorsItemMessageMax = 500;
@@ -710,6 +717,16 @@ export const CreateImportResponse = zod.object({
   "importedAt": zod.coerce.date(),
   "publishedSnapshotId": zod.number().int().min(1).nullable()
 }),
+  "coverage": zod.object({
+  "startDate": zod.coerce.date().nullable(),
+  "cutoffDate": zod.coerce.date().nullable(),
+  "startLabel": zod.string().nullable(),
+  "cutoffLabel": zod.string().nullable(),
+  "months": zod.array(zod.string().regex(createImportResponseCoverageMonthsItemRegExp)),
+  "monthLabels": zod.array(zod.string()),
+  "totalLines": zod.number().int().min(createImportResponseCoverageTotalLinesMin),
+  "cutoffIsBehindLive": zod.boolean().describe('True when this file stops earlier than the live board, so publishing it would rewind the race.')
+}).describe('Date span actually present in the uploaded file, read from the booking dates rather than typed in.'),
   "reportIssues": zod.array(zod.object({
   "code": zod.string().min(1).max(createImportResponseReportIssuesItemCodeMax),
   "message": zod.string().min(1).max(createImportResponseReportIssuesItemMessageMax),
@@ -732,6 +749,10 @@ export const CreateImportResponse = zod.object({
   "consultant": zod.string().min(1).max(createImportResponseRowsItemConsultantMax).nullable(),
   "company": zod.string().min(1).max(createImportResponseRowsItemCompanyMax).nullable(),
   "value": zod.number().min(createImportResponseRowsItemValueMin).max(createImportResponseRowsItemValueMax).nullable(),
+  "lineCount": zod.number().int().min(1).describe('How many raw booking lines this consultant+agency pair collapsed into.'),
+  "earliestDate": zod.coerce.date().nullable(),
+  "latestDate": zod.coerce.date().nullable(),
+  "months": zod.array(zod.string().regex(createImportResponseRowsItemMonthsItemRegExp)).describe('Every YYYY-MM month covered by this row, in order.'),
   "status": zod.enum(['valid', 'error', 'rejected']),
   "errors": zod.array(zod.object({
   "code": zod.string().min(1).max(createImportResponseRowsItemErrorsItemCodeMax),
@@ -787,7 +808,9 @@ export const GetAdminImportsResponseItem = zod.object({
   "rejectedCount": zod.number().int().min(getAdminImportsResponseRejectedCountMin),
   "importedAt": zod.coerce.date(),
   "publishedSnapshotId": zod.number().int().min(1).nullable(),
-  "publishedLabel": zod.string().max(getAdminImportsResponsePublishedLabelMax).nullable()
+  "publishedLabel": zod.string().max(getAdminImportsResponsePublishedLabelMax).nullable(),
+  "cutoffDate": zod.coerce.date().nullish().describe('Last booking date found in this upload, which fixes how far the race has been measured.'),
+  "coverageStart": zod.coerce.date().nullish().describe('Earliest booking date found in this upload.')
 })
 export const GetAdminImportsResponse = zod.array(GetAdminImportsResponseItem)
 
@@ -811,6 +834,9 @@ export const getImportReportResponseImportInfoRowCountMin = 0;
 
 export const getImportReportResponseImportInfoErrorCountMin = 0;
 
+
+export const getImportReportResponseCoverageMonthsItemRegExp = new RegExp('^[0-9]{4}-[0-9]{2}$');
+export const getImportReportResponseCoverageTotalLinesMin = 0;
 
 export const getImportReportResponseReportIssuesItemCodeMax = 100;
 
@@ -842,6 +868,8 @@ export const getImportReportResponseRowsItemCompanyMax = 200;
 export const getImportReportResponseRowsItemValueMin = 0;
 export const getImportReportResponseRowsItemValueMax = 1000000000;
 
+
+export const getImportReportResponseRowsItemMonthsItemRegExp = new RegExp('^[0-9]{4}-[0-9]{2}$');
 export const getImportReportResponseRowsItemErrorsItemCodeMax = 100;
 
 export const getImportReportResponseRowsItemErrorsItemMessageMax = 500;
@@ -872,6 +900,16 @@ export const GetImportReportResponse = zod.object({
   "importedAt": zod.coerce.date(),
   "publishedSnapshotId": zod.number().int().min(1).nullable()
 }),
+  "coverage": zod.object({
+  "startDate": zod.coerce.date().nullable(),
+  "cutoffDate": zod.coerce.date().nullable(),
+  "startLabel": zod.string().nullable(),
+  "cutoffLabel": zod.string().nullable(),
+  "months": zod.array(zod.string().regex(getImportReportResponseCoverageMonthsItemRegExp)),
+  "monthLabels": zod.array(zod.string()),
+  "totalLines": zod.number().int().min(getImportReportResponseCoverageTotalLinesMin),
+  "cutoffIsBehindLive": zod.boolean().describe('True when this file stops earlier than the live board, so publishing it would rewind the race.')
+}).describe('Date span actually present in the uploaded file, read from the booking dates rather than typed in.'),
   "reportIssues": zod.array(zod.object({
   "code": zod.string().min(1).max(getImportReportResponseReportIssuesItemCodeMax),
   "message": zod.string().min(1).max(getImportReportResponseReportIssuesItemMessageMax),
@@ -894,6 +932,10 @@ export const GetImportReportResponse = zod.object({
   "consultant": zod.string().min(1).max(getImportReportResponseRowsItemConsultantMax).nullable(),
   "company": zod.string().min(1).max(getImportReportResponseRowsItemCompanyMax).nullable(),
   "value": zod.number().min(getImportReportResponseRowsItemValueMin).max(getImportReportResponseRowsItemValueMax).nullable(),
+  "lineCount": zod.number().int().min(1).describe('How many raw booking lines this consultant+agency pair collapsed into.'),
+  "earliestDate": zod.coerce.date().nullable(),
+  "latestDate": zod.coerce.date().nullable(),
+  "months": zod.array(zod.string().regex(getImportReportResponseRowsItemMonthsItemRegExp)).describe('Every YYYY-MM month covered by this row, in order.'),
   "status": zod.enum(['valid', 'error', 'rejected']),
   "errors": zod.array(zod.object({
   "code": zod.string().min(1).max(getImportReportResponseRowsItemErrorsItemCodeMax),
@@ -970,6 +1012,9 @@ export const updateImportRowResponseImportInfoRowCountMin = 0;
 export const updateImportRowResponseImportInfoErrorCountMin = 0;
 
 
+export const updateImportRowResponseCoverageMonthsItemRegExp = new RegExp('^[0-9]{4}-[0-9]{2}$');
+export const updateImportRowResponseCoverageTotalLinesMin = 0;
+
 export const updateImportRowResponseReportIssuesItemCodeMax = 100;
 
 export const updateImportRowResponseReportIssuesItemMessageMax = 500;
@@ -1000,6 +1045,8 @@ export const updateImportRowResponseRowsItemCompanyMax = 200;
 export const updateImportRowResponseRowsItemValueMin = 0;
 export const updateImportRowResponseRowsItemValueMax = 1000000000;
 
+
+export const updateImportRowResponseRowsItemMonthsItemRegExp = new RegExp('^[0-9]{4}-[0-9]{2}$');
 export const updateImportRowResponseRowsItemErrorsItemCodeMax = 100;
 
 export const updateImportRowResponseRowsItemErrorsItemMessageMax = 500;
@@ -1030,6 +1077,16 @@ export const UpdateImportRowResponse = zod.object({
   "importedAt": zod.coerce.date(),
   "publishedSnapshotId": zod.number().int().min(1).nullable()
 }),
+  "coverage": zod.object({
+  "startDate": zod.coerce.date().nullable(),
+  "cutoffDate": zod.coerce.date().nullable(),
+  "startLabel": zod.string().nullable(),
+  "cutoffLabel": zod.string().nullable(),
+  "months": zod.array(zod.string().regex(updateImportRowResponseCoverageMonthsItemRegExp)),
+  "monthLabels": zod.array(zod.string()),
+  "totalLines": zod.number().int().min(updateImportRowResponseCoverageTotalLinesMin),
+  "cutoffIsBehindLive": zod.boolean().describe('True when this file stops earlier than the live board, so publishing it would rewind the race.')
+}).describe('Date span actually present in the uploaded file, read from the booking dates rather than typed in.'),
   "reportIssues": zod.array(zod.object({
   "code": zod.string().min(1).max(updateImportRowResponseReportIssuesItemCodeMax),
   "message": zod.string().min(1).max(updateImportRowResponseReportIssuesItemMessageMax),
@@ -1052,6 +1109,10 @@ export const UpdateImportRowResponse = zod.object({
   "consultant": zod.string().min(1).max(updateImportRowResponseRowsItemConsultantMax).nullable(),
   "company": zod.string().min(1).max(updateImportRowResponseRowsItemCompanyMax).nullable(),
   "value": zod.number().min(updateImportRowResponseRowsItemValueMin).max(updateImportRowResponseRowsItemValueMax).nullable(),
+  "lineCount": zod.number().int().min(1).describe('How many raw booking lines this consultant+agency pair collapsed into.'),
+  "earliestDate": zod.coerce.date().nullable(),
+  "latestDate": zod.coerce.date().nullable(),
+  "months": zod.array(zod.string().regex(updateImportRowResponseRowsItemMonthsItemRegExp)).describe('Every YYYY-MM month covered by this row, in order.'),
   "status": zod.enum(['valid', 'error', 'rejected']),
   "errors": zod.array(zod.object({
   "code": zod.string().min(1).max(updateImportRowResponseRowsItemErrorsItemCodeMax),
@@ -1088,7 +1149,8 @@ export const PublishImportParams = zod.object({
 
 export const PublishImportBody = zod.object({
   "confirmDropped": zod.boolean(),
-  "overrideWhenClosed": zod.boolean().optional().describe('Required to publish while the competition window is closed.')
+  "overrideWhenClosed": zod.boolean().optional().describe('Required to publish while the competition window is closed.'),
+  "confirmEarlierCutoff": zod.boolean().optional().describe('Required to publish a file whose cut-off month is earlier than the live board, which rewinds the race.')
 })
 
 
@@ -1101,6 +1163,7 @@ export const publishImportResponsePublicUrlMax = 2048;
 export const PublishImportResponse = zod.object({
   "id": zod.number().int().min(1),
   "label": zod.string().min(1).max(publishImportResponseLabelMax),
+  "cutoffDate": zod.coerce.date().nullish().describe('Last booking date in the published file, derived from the upload.'),
   "publishedAt": zod.coerce.date(),
   "publicUrl": zod.string().min(1).max(publishImportResponsePublicUrlMax)
 }).describe('Canonical summary of a newly-published snapshot.')

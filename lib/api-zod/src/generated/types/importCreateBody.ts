@@ -6,9 +6,15 @@
  * OpenAPI spec version: 0.2.0
  */
 
+/**
+ * Each upload covers the whole competition from the opening date up to the month being added, so the file itself is the source of truth for the board.
+ */
 export interface ImportCreateBody {
-  /** CSV roster upload, quote-aware with a header row. */
+  /** CSV bookings schedule, quote-aware with a header row. Must carry a booking date column alongside consultant, agency and value. */
   file: Blob;
-  /** @maxLength 200 */
+  /**
+     * Optional label for the snapshot. Derived from the last booking date in the file when omitted.
+     * @maxLength 200
+     */
   reportingPeriod?: string;
 }

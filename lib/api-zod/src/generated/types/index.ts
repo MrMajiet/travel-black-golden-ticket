@@ -16,6 +16,7 @@ export * from './errorResponse';
 export * from './fight';
 export * from './getAdminAuditParams';
 export * from './healthStatus';
+export * from './importCoverage';
 export * from './importCreateBody';
 export * from './importInfo';
 export * from './importInfoStatus';

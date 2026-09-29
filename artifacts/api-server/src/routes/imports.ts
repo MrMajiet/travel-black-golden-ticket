@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
 import { Router, type IRouter } from "express";
 import multer from "multer";
 import {
@@ -31,8 +31,13 @@ import {
   analyzeRow,
   buildPreviewExtras,
   buildReportSummary,
+  computeCoverage,
   countOccurrences,
+  dayLabelOf,
   loadIdentityMaps,
+  monthLabelOf,
+  monthsBetween,
+  parseBookingDate,
   parseCsv,
   parseValue,
   validateReport,
@@ -40,6 +45,11 @@ import {
   type RowIssue,
   type RowReport,
 } from "../lib/import-workflow";
+
+// The board shows a five point sparkline and month-on-month movement, so five
+// snapshots is the minimum that keeps those honest. Older ones are pruned on
+// publish; entries cascade away with the snapshot that held them.
+const SNAPSHOT_RETENTION = 5;
 
 const router: IRouter = Router();
 
@@ -54,6 +64,10 @@ export type ImportRowReportDto = {
   consultant: string | null;
   company: string | null;
   value: number | null;
+  lineCount: number;
+  earliestDate: string | null;
+  latestDate: string | null;
+  months: string[];
   status: RowReport["status"];
   errors: RowIssue[];
   warnings: RowIssue[];
@@ -61,6 +75,19 @@ export type ImportRowReportDto = {
   movement: number;
   position: number | null;
   correctedFrom: { consultant?: string; company?: string; value?: number } | null;
+};
+
+export type CoverageDto = {
+  startDate: string | null;
+  cutoffDate: string | null;
+  startLabel: string | null;
+  cutoffLabel: string | null;
+  months: string[];
+  monthLabels: string[];
+  totalLines: number;
+  // True when this file stops earlier than the live board, which publishing
+  // would apply. The review screen surfaces it so the rewind is deliberate.
+  cutoffIsBehindLive: boolean;
 };
 
 export type ImportReportDto = {
@@ -74,6 +101,7 @@ export type ImportReportDto = {
     importedAt: string;
     publishedSnapshotId: number | null;
   };
+  coverage: CoverageDto;
   reportIssues: RowIssue[];
   summary: {
     total: number;
@@ -101,6 +129,8 @@ export type ImportSummaryDto = {
   importedAt: string;
   publishedSnapshotId: number | null;
   publishedLabel: string | null;
+  cutoffDate: string | null;
+  coverageStart: string | null;
 };
 
 const pairKey = (consultant: string, company: string) => `${consultant.trim()}\u0000${company.trim()}`;
@@ -127,12 +157,17 @@ function toRowReport(row: ImportRow, extras: PreviewExtras): ImportRowReportDto 
   const issues = (row.issues as RowIssue[] | null) ?? [];
   const status = row.rejected ? "rejected" : row.validationStatus === "error" ? "error" : "valid";
   const preview = extras.get(pairKey(row.consultant ?? "", row.company ?? ""));
+  const aggregation = readAggregation(row);
   return {
     id: row.id,
     rowNumber: row.sourceRowNumber,
     consultant: row.consultant,
     company: row.company,
     value: row.value != null ? Number(row.value) : null,
+    lineCount: aggregation.lineCount,
+    earliestDate: aggregation.earliestDate,
+    latestDate: aggregation.latestDate,
+    months: monthsBetween(aggregation.earliestDate, aggregation.latestDate),
     status,
     errors: issueDto(issues, "error"),
     warnings: issueDto(issues, "warning"),
@@ -140,6 +175,47 @@ function toRowReport(row: ImportRow, extras: PreviewExtras): ImportRowReportDto 
     movement: preview?.movement ?? 0,
     position: preview?.position ?? null,
     correctedFrom: (row.correctedFrom as ImportRowReportDto["correctedFrom"]) ?? null,
+  };
+}
+
+type RowAggregation = { lineCount: number; earliestDate: string | null; latestDate: string | null };
+
+// Rows written before the aggregation column existed fall back to the stored
+// booking date, which was the whole span in the old one-row-per-person model.
+function readAggregation(row: ImportRow): RowAggregation {
+  const stored = row.aggregation as RowAggregation | null | undefined;
+  if (stored && typeof stored.lineCount === "number") {
+    return {
+      lineCount: stored.lineCount,
+      earliestDate: stored.earliestDate ?? null,
+      latestDate: stored.latestDate ?? row.bookingDate,
+    };
+  }
+  return { lineCount: 1, earliestDate: row.bookingDate, latestDate: row.bookingDate };
+}
+
+// The cut-off the board is currently published to, used to stop an upload from
+// quietly rewinding the race. Snapshots published before cut-offs were recorded
+// return null, which disables the guard rather than blocking a first publish.
+async function currentLiveCutoff(): Promise<string | null> {
+  const [live] = await db
+    .select({ cutoffDate: snapshotsTable.cutoffDate })
+    .from(snapshotsTable)
+    .where(eq(snapshotsTable.isLive, true));
+  return live?.cutoffDate ?? null;
+}
+
+function toCoverageDto(rows: RowAggregation[], liveCutoff: string | null): CoverageDto {
+  const { startDate, cutoffDate, months } = computeCoverage(rows);
+  return {
+    startDate,
+    cutoffDate,
+    startLabel: startDate ? dayLabelOf(startDate) : null,
+    cutoffLabel: cutoffDate ? dayLabelOf(cutoffDate) : null,
+    months,
+    monthLabels: months.map((month) => monthLabelOf(`${month}-01`)),
+    totalLines: rows.reduce((sum, row) => sum + row.lineCount, 0),
+    cutoffIsBehindLive: liveCutoff !== null && cutoffDate !== null && cutoffDate < liveCutoff,
   };
 }
 
@@ -165,11 +241,16 @@ async function rebuildReport(importRow: Import): Promise<ImportReportDto> {
   const summary = buildReportSummary(rows, dropped);
   return {
     importInfo: toImportInfo(importRow),
+    coverage: toCoverageDto(
+      dbRows.filter((row) => !row.rejected && row.validationStatus !== "error").map(readAggregation),
+      await currentLiveCutoff(),
+    ),
     reportIssues: (importRow.issues as RowIssue[] | null) ?? [],
     summary: {
       ...summary,
       publishable:
         importRow.status === "pending_review" && summary.error === 0 && summary.valid > 0,
+
     },
     dropped,
     rows,
@@ -201,13 +282,26 @@ router.post("/admin/imports", requireAdminCsrf, upload.single("file"), async (re
     .filter((row) => row.consultant !== "" && row.company !== "");
   const { extras, dropped } = await buildPreviewExtras(acceptedValues, settings);
 
+  // The cut-off is read off the file rather than typed in, so the board can
+  // never drift from the bookings that were actually supplied.
+  const coverage = computeCoverage(rosterRows);
+  if (coverage.cutoffDate === null) {
+    res.status(400).json({
+      error:
+        "No readable booking date was found in this file. Every booking line needs a date so the cut-off month can be determined.",
+    });
+    return;
+  }
+  const derivedLabel = monthLabelOf(coverage.cutoffDate);
+  const effectivePeriod = reportingPeriod.trim() || derivedLabel;
+
   const report = validateReport(
     {
       rows: rosterRows,
       missingHeaders: parsed.missingHeaders,
       extraColumns: parsed.extraColumns,
       rawErrors: parsed.rawErrors,
-      reportingPeriod,
+      reportingPeriod: effectivePeriod,
       tooManyRows: parsed.tooManyRows,
       identities,
     },
@@ -221,7 +315,9 @@ router.post("/admin/imports", requireAdminCsrf, upload.single("file"), async (re
       competitionId: competition.id,
       sourceType: "csv",
       sourceFilename: req.file.originalname,
-      reportingPeriod: reportingPeriod.trim() || null,
+      reportingPeriod: effectivePeriod,
+      cutoffDate: coverage.cutoffDate,
+      coverageStart: coverage.startDate,
       importedBy: "admin",
       status: "pending_review",
       rowCount: report.rows.length,
@@ -234,9 +330,12 @@ router.post("/admin/imports", requireAdminCsrf, upload.single("file"), async (re
     return;
   }
 
+  const aggregatedByRow = new Map(rosterRows.map((row) => [pairKey(row.consultant, row.company), row]));
+
   await db.insert(importRowsTable).values(
     report.rows.map((row) => {
       const identity = report.identities.get(row.rowNumber);
+      const aggregated = aggregatedByRow.get(pairKey(row.consultant, row.company));
       return {
         importId: importRow.id,
         consultantId: identity?.consultantId ?? null,
@@ -244,6 +343,14 @@ router.post("/admin/imports", requireAdminCsrf, upload.single("file"), async (re
         consultant: row.consultant,
         company: row.company,
         value: row.value != null ? String(row.value) : null,
+        bookingDate: row.latestDate,
+        aggregation: aggregated
+          ? {
+              lineCount: aggregated.lineCount,
+              earliestDate: aggregated.earliestDate,
+              latestDate: aggregated.latestDate,
+            }
+          : null,
         sourceRowNumber: row.rowNumber,
         validationStatus: row.status === "error" ? "error" : "valid",
         validationError: row.errors.length > 0 ? row.errors.map((issue) => issue.message).join(" | ") : null,
@@ -283,6 +390,8 @@ router.get("/admin/imports", requireAdmin, async (_req, res): Promise<void> => {
       publishedSnapshotId: importRow.publishedSnapshotId,
       publishedLabel:
         importRow.publishedSnapshotId != null ? (snapshotLabels.get(importRow.publishedSnapshotId) ?? null) : null,
+      cutoffDate: importRow.cutoffDate,
+      coverageStart: importRow.coverageStart,
     });
   }
   res.json(result);
@@ -527,6 +636,24 @@ router.post("/admin/imports/:id/publish", requireAdminCsrf, async (req, res): Pr
     (preview?.entries ?? []).map((entry) => [pairKey(entry.consultant, entry.company), entry.position]),
   );
 
+  // Each upload is the whole race up to its own cut-off, so a cut-off earlier
+  // than the live board would silently rewind published results. Catch that
+  // here rather than letting a mistyped file undo a month of work.
+  const cutoffDate = importRow.cutoffDate;
+  if (cutoffDate === null) {
+    res.status(400).json({ error: "This import has no booking date, so it cannot be published." });
+    return;
+  }
+  const liveCutoff = await currentLiveCutoff();
+  if (liveCutoff !== null && cutoffDate < liveCutoff && body.data.confirmEarlierCutoff !== true) {
+    res.status(400).json({
+      error: `This file runs only to ${dayLabelOf(cutoffDate)}, which is earlier than the live board (${dayLabelOf(
+        liveCutoff,
+      )}). Publishing it would rewind the race. Upload a file that covers the whole race up to the month you want, or confirm the rewind deliberately.`,
+    });
+    return;
+  }
+
   const now = new Date();
   const actor = "admin";
   const [snapshot] = await db.transaction(async (tx) => {
@@ -535,7 +662,14 @@ router.post("/admin/imports/:id/publish", requireAdminCsrf, async (req, res): Pr
     await tx.update(snapshotsTable).set({ isLive: false }).where(eq(snapshotsTable.isLive, true));
     const created = await tx
       .insert(snapshotsTable)
-      .values({ label, publishedAt: now, isLive: true, createdBy: actor, importId: importRow.id })
+      .values({
+        label,
+        cutoffDate,
+        publishedAt: now,
+        isLive: true,
+        createdBy: actor,
+        importId: importRow.id,
+      })
       .returning();
     if (!created[0]) throw new Error("Could not create snapshot");
 
@@ -571,6 +705,24 @@ router.post("/admin/imports/:id/publish", requireAdminCsrf, async (req, res): Pr
       .update(settingsTable)
       .set({ updatedLabel: isoDateLabel(now) })
       .where(eq(settingsTable.id, 1));
+
+    // Retain only the most recent snapshots. The board needs a previous
+    // snapshot for movement and a run of them for the sparkline, and an
+    // import row keeps its own cut-off regardless of the snapshot pruning.
+    const stale = await tx
+      .select({ id: snapshotsTable.id })
+      .from(snapshotsTable)
+      .orderBy(desc(snapshotsTable.publishedAt))
+      .offset(SNAPSHOT_RETENTION);
+    if (stale.length > 0) {
+      const staleIds = stale.map((snapshotRow) => snapshotRow.id);
+      await tx
+        .update(importsTable)
+        .set({ publishedSnapshotId: null })
+        .where(inArray(importsTable.publishedSnapshotId, staleIds));
+      await tx.delete(snapshotsTable).where(inArray(snapshotsTable.id, staleIds));
+    }
+
     await recordAuditAction(tx, {
       action: "publish_snapshot",
       actor,
@@ -581,8 +733,10 @@ router.post("/admin/imports/:id/publish", requireAdminCsrf, async (req, res): Pr
         entryCount: resolved.length,
         importId: importRow.id,
         sourceFilename: importRow.sourceFilename,
+        cutoffDate,
         rejectedCount: dbRows.filter((row) => row.rejected).length,
         droppedCount: dropped.length,
+        prunedSnapshots: stale.length,
       },
       reason: "Validated import published.",
     });
@@ -592,6 +746,7 @@ router.post("/admin/imports/:id/publish", requireAdminCsrf, async (req, res): Pr
   res.status(201).json({
     id: snapshot.id,
     label: snapshot.label,
+    cutoffDate: snapshot.cutoffDate,
     publishedAt: snapshot.publishedAt,
     publicUrl: "/",
   });

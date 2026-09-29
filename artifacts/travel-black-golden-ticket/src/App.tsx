@@ -1399,6 +1399,7 @@ function RosterPanel() {
   const [report, setReport] = useState<ImportReport | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [confirmDropped, setConfirmDropped] = useState(false);
+  const [confirmEarlierCutoff, setConfirmEarlierCutoff] = useState(false);
   const [overrideWhenClosed, setOverrideWhenClosed] = useState(false);
   const [drafts, setDrafts] = useState<Record<number, RowDraft>>({});
   const [openImportId, setOpenImportId] = useState<number | null>(null);
@@ -1413,6 +1414,7 @@ function RosterPanel() {
     setFileName(resumed.data.importInfo.sourceFilename);
     setLabel(resumed.data.importInfo.reportingPeriod ?? '');
     setConfirmDropped(false);
+    setConfirmEarlierCutoff(false);
     setDrafts({});
     setOpenImportId(null);
   }, [resumed.data]);
@@ -1424,11 +1426,13 @@ function RosterPanel() {
     settings.data?.opensAt != null &&
     settings.data.closesAt != null &&
     (Date.now() < new Date(settings.data.opensAt).getTime() || Date.now() > new Date(settings.data.closesAt).getTime());
+  const needsCutoffConfirm = report?.coverage.cutoffIsBehindLive ?? false;
   const canPublish =
     report != null &&
     report.importInfo.status === 'pending_review' &&
     report.summary.publishable &&
     (!needsDropConfirm || confirmDropped) &&
+    (!needsCutoffConfirm || confirmEarlierCutoff) &&
     (!windowClosed || overrideWhenClosed);
 
   const clearImportForm = () => {
@@ -1445,6 +1449,7 @@ function RosterPanel() {
     setFileName(null);
     setConfirmDropped(false);
     setOverrideWhenClosed(false);
+    setConfirmEarlierCutoff(false);
     setDrafts({});
     setOpenImportId(null);
   };
@@ -1493,7 +1498,7 @@ function RosterPanel() {
   const runPublish = () => {
     if (importId == null || !canPublish) return;
     publish.mutate(
-      { id: importId, data: { confirmDropped, ...(windowClosed ? { overrideWhenClosed } : {}) } },
+      { id: importId, data: { confirmDropped, ...(needsCutoffConfirm ? { confirmEarlierCutoff } : {}), ...(windowClosed ? { overrideWhenClosed } : {}) } },
       {
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: getGetStandingsQueryKey() });
@@ -1543,11 +1548,11 @@ function RosterPanel() {
             <Upload size={18} style={{ color: 'var(--gold-500)' }} />
           </div>
           <label className="mt-8 block">
-            <span className="tb-cap">Reporting period</span>
+            <span className="tb-cap">Reporting period (optional)</span>
             <Popover open={pickOpen} onOpenChange={setPickOpen}>
               <PopoverTrigger asChild>
                 <button data-testid="input-reporting-period" type="button" className="tb-input mt-2 flex items-center justify-between gap-2 text-left" style={{ cursor: 'pointer' }}>
-                  <span className="truncate" style={{ color: label ? 'var(--pearl)' : 'var(--pearl-faint)' }}>{label || 'Select the reporting dates'}</span>
+                  <span className="truncate" style={{ color: label ? 'var(--pearl)' : 'var(--pearl-faint)' }}>{label || 'Taken from the last booking date'}</span>
                   <CalendarDays size={15} style={{ color: 'var(--gold-500)', flexShrink: 0 }} />
                 </button>
               </PopoverTrigger>
@@ -1555,7 +1560,7 @@ function RosterPanel() {
                 <ReportingPeriodCalendar value={insertedRange} onSelect={(from, to) => setLabel(reportingPeriodFromRange(from, to))} onClose={() => setPickOpen(false)} />
               </PopoverContent>
             </Popover>
-            <p className="mt-2 text-[11px] leading-relaxed" style={{ color: 'var(--pearl-faint)' }}>Pick the first day, then move to the last day of the reporting period. The range is saved with the import, e.g. January 10 to September 15 2026.</p>
+            <p className="mt-2 text-[11px] leading-relaxed" style={{ color: 'var(--pearl-faint)' }}>Leave this blank and the label is taken from the last booking date in the file. Each upload must cover the whole competition from the opening date up to the month you are adding.</p>
           </label>
           <label className="mt-5 flex cursor-pointer items-center gap-3 border border-dashed px-4 py-4 text-xs" style={{ borderColor: 'var(--gold-700)', background: 'var(--ink-2)', color: 'var(--gold-200)' }}>
             <Upload size={15} /><span>{picked ? picked.name : 'Choose a CSV file'}</span>
@@ -1563,10 +1568,10 @@ function RosterPanel() {
           </label>
           <label className="mt-5 block">
             <span className="tb-cap">Or paste the roster</span>
-            <textarea data-testid="textarea-roster-csv" value={raw} onChange={(event) => setRaw(event.target.value)} rows={7} placeholder={'Consultant, Company, Booking value\n"Vanessa, Cape Town, 1st", "Travel Co", 420000\nOne consultant per line. Quoted values with commas are supported.'} className="tb-input mt-2 resize-y leading-relaxed" />
+            <textarea data-testid="textarea-roster-csv" value={raw} onChange={(event) => setRaw(event.target.value)} rows={7} placeholder={'Consultant, Company, Date, Booking value\n"Vanessa, Cape Town, 1st", "Travel Co", 05/09/2026, 420000\nOne booking per line. The date sets the month the booking counts towards.'} className="tb-input mt-2 resize-y leading-relaxed" />
           </label>
           <div className="mt-5 flex flex-wrap items-center gap-3">
-            <button data-testid="button-validate-roster" onClick={submitUpload} disabled={upload.isPending || !source || label.trim() === ''} className="tb-btn tb-btn-primary"><Upload size={14} /> {upload.isPending ? 'Validating on server' : 'Validate & upload'}</button>
+            <button data-testid="button-validate-roster" onClick={submitUpload} disabled={upload.isPending || !source} className="tb-btn tb-btn-primary"><Upload size={14} /> {upload.isPending ? 'Validating on server' : 'Validate & upload'}</button>
             <button data-testid="button-cancel-roster" type="button" onClick={clearImportForm} disabled={upload.isPending} className="tb-btn tb-btn-ghost">Cancel</button>
           </div>
         </section>
@@ -1595,6 +1600,38 @@ function RosterPanel() {
                   </div>
                 ))}
               </div>
+              {pendingReport.coverage.cutoffDate !== null && (
+                <div className="mt-5 border p-4" style={{ borderColor: 'var(--gold-700)', background: 'var(--ink-2)' }}>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <p className="tb-cap" style={{ color: 'var(--gold-300)' }}>What this file covers</p>
+                    <p className="font-data text-xs" style={{ color: 'var(--gold-400)' }}>
+                      {pendingReport.coverage.startLabel ?? 'no start'} to {pendingReport.coverage.cutoffLabel}
+                    </p>
+                  </div>
+                  <p className="mt-2 text-[11px] leading-relaxed" style={{ color: 'var(--pearl-dim)' }}>
+                    {pendingReport.coverage.totalLines} booking line{pendingReport.coverage.totalLines === 1 ? '' : 's'} across{' '}
+                    {pendingReport.coverage.monthLabels.length} month{pendingReport.coverage.monthLabels.length === 1 ? '' : 's'}. The cut-off is read from the last booking date, so the board always matches the file.
+                  </p>
+                  {pendingReport.coverage.monthLabels.length > 0 && (
+                    <p className="mt-2 font-data text-[10px] leading-relaxed" style={{ color: 'var(--pearl-faint)' }}>
+                      {pendingReport.coverage.monthLabels.join(' · ')}
+                    </p>
+                  )}
+                </div>
+              )}
+              {pendingReport.coverage.cutoffIsBehindLive && (
+                <div className="mt-3 border p-4" style={{ borderColor: 'var(--gold-700)' }}>
+                  <p className="tb-cap flex items-center gap-2" style={{ color: 'var(--gold-300)' }}>
+                    <CircleAlert size={12} /> This file ends before the live board
+                  </p>
+                  <p className="mt-2 text-xs leading-relaxed" style={{ color: 'var(--pearl-dim)' }}>
+                    The live board runs to a later month. Publishing this file will rewind the race and can erase months of movement history.
+                  </p>
+                  <label className="mt-3 flex gap-2 text-xs" style={{ color: 'var(--gold-200)' }}>
+                    <input data-testid="input-confirm-earlier-cutoff" type="checkbox" checked={confirmEarlierCutoff} onChange={(event) => setConfirmEarlierCutoff(event.target.checked)} /> I understand this rewinds the board
+                  </label>
+                </div>
+              )}
               {pendingReport.dropped.length > 0 && (
                 <div className="mt-5 border p-4 text-xs" style={{ borderColor: 'var(--gold-700)' }}>
                   <p className="tb-cap" style={{ color: 'var(--gold-300)' }}>Leaving the board</p>
@@ -1671,6 +1708,7 @@ function RosterPanel() {
               <div className="flex flex-col gap-3 border-b py-4 sm:flex-row sm:items-center sm:justify-between" style={{ borderColor: 'var(--hair-soft)' }} key={item.id}>
                 <div>
                   <p className="font-data text-xs" style={{ color: 'var(--gold-400)' }}>{item.reportingPeriod ?? `Import ${item.id}`}</p>
+                  {item.cutoffDate && <p className="mt-1 font-data text-[10px]" style={{ color: 'var(--gold-500)' }}>Cut-off {item.cutoffDate}{item.coverageStart ? ` · from ${item.coverageStart}` : ''}</p>}
                   <p className="mt-1 font-data text-[10px]" style={{ color: 'var(--pearl-faint)' }}>{item.sourceFilename ?? item.id} · {new Date(item.importedAt).toLocaleString('en-ZA')} · {item.validCount} valid / {item.errorCount} errors / {item.rejectedCount} excluded</p>
                   {item.publishedLabel && <p className="mt-1 font-data text-[10px]" style={{ color: 'var(--gold-500)' }}>Published as {item.publishedLabel}</p>}
                 </div>
@@ -1767,6 +1805,9 @@ function RowRow({ row, draft, setDraft, onSave, onReject, busy }: {
             <span className={`min-w-0 flex-none text-sm ${excluded ? 'line-through' : ''}`} style={{ color: excluded ? 'var(--pearl-faint)' : 'var(--pearl)' }}>{row.consultant}</span>
             <span className="min-w-0 flex-none basis-1/4 truncate text-xs" style={{ color: 'var(--pearl-faint)' }}>{row.company}</span>
             <span className="min-w-0 flex-none basis-1/5 font-data text-xs" style={{ color: 'var(--pearl-dim)' }}>R {row.value != null ? row.value.toLocaleString('en-ZA') : '–'}</span>
+            <span className="hidden min-w-0 flex-1 truncate font-data text-[10px] lg:inline" style={{ color: 'var(--pearl-faint)' }}>
+              {row.lineCount > 1 ? `${row.lineCount} bookings · ${row.months.length} mo · to ${row.latestDate ?? '–'}` : row.latestDate ?? ''}
+            </span>
             {!excluded && (
               <span className="hidden flex-none font-data text-[10px] sm:inline" style={{ color: row.movement > 0 ? 'var(--gold-400)' : row.movement < 0 ? 'var(--gold-600)' : 'var(--pearl-faint)' }}>
                 {row.position != null ? <>#{row.position} · </> : null}{row.isNew ? 'new' : movementLabel === '0' ? 'no move' : `${movementLabel} ▲`}

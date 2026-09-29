@@ -10,4 +10,6 @@ export interface ImportPublishInput {
   confirmDropped: boolean;
   /** Required to publish while the competition window is closed. */
   overrideWhenClosed?: boolean;
+  /** Required to publish a file whose cut-off month is earlier than the live board, which rewinds the race. */
+  confirmEarlierCutoff?: boolean;
 }

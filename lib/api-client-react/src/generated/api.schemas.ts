@@ -412,6 +412,8 @@ export type PublishInput = RosterInput & {
   confirmDropped: boolean;
   /** Required to publish while the competition window is closed. */
   overrideWhenClosed?: boolean;
+  /** Required to publish a file whose cut-off month is earlier than the live board, which rewinds the race. */
+  confirmEarlierCutoff?: boolean;
 };
 
 /**
@@ -425,6 +427,8 @@ export interface PublishResult {
      * @maxLength 200
      */
   label: string;
+  /** Last booking date in the published file, derived from the upload. */
+  cutoffDate?: string | null;
   publishedAt: string;
   /**
      * @minLength 1
@@ -566,6 +570,20 @@ export interface ImportRowReport {
      * @nullable
      */
   value: number | null;
+  /**
+     * How many raw booking lines this consultant+agency pair collapsed into.
+     * @minimum 1
+     */
+  lineCount: number;
+  /** @nullable */
+  earliestDate: string | null;
+  /** @nullable */
+  latestDate: string | null;
+  /**
+     * Every YYYY-MM month covered by this row, in order.
+     * @items.pattern ^[0-9]{4}-[0-9]{2}$
+     */
+  months: string[];
   status: ImportRowReportStatus;
   errors: ImportIssue[];
   warnings: ImportIssue[];
@@ -577,6 +595,27 @@ export interface ImportRowReport {
      */
   position: number | null;
   correctedFrom: ImportRowReportCorrectedFrom;
+}
+
+/**
+ * Date span actually present in the uploaded file, read from the booking dates rather than typed in.
+ */
+export interface ImportCoverage {
+  /** @nullable */
+  startDate: string | null;
+  /** @nullable */
+  cutoffDate: string | null;
+  /** @nullable */
+  startLabel: string | null;
+  /** @nullable */
+  cutoffLabel: string | null;
+  /** @items.pattern ^[0-9]{4}-[0-9]{2}$ */
+  months: string[];
+  monthLabels: string[];
+  /** @minimum 0 */
+  totalLines: number;
+  /** True when this file stops earlier than the live board, so publishing it would rewind the race. */
+  cutoffIsBehindLive: boolean;
 }
 
 export type ImportInfoStatus = typeof ImportInfoStatus[keyof typeof ImportInfoStatus];
@@ -636,6 +675,7 @@ export interface ImportReportSummary {
  */
 export interface ImportReport {
   importInfo: ImportInfo;
+  coverage: ImportCoverage;
   reportIssues: ImportIssue[];
   summary: ImportReportSummary;
   /**
@@ -687,12 +727,28 @@ export interface ImportSummary {
      * @nullable
      */
   publishedLabel: string | null;
+  /**
+     * Last booking date found in this upload, which fixes how far the race has been measured.
+     * @nullable
+     */
+  cutoffDate?: string | null;
+  /**
+     * Earliest booking date found in this upload.
+     * @nullable
+     */
+  coverageStart?: string | null;
 }
 
+/**
+ * Each upload covers the whole competition from the opening date up to the month being added, so the file itself is the source of truth for the board.
+ */
 export interface ImportCreateBody {
-  /** CSV roster upload, quote-aware with a header row. */
+  /** CSV bookings schedule, quote-aware with a header row. Must carry a booking date column alongside consultant, agency and value. */
   file: Blob;
-  /** @maxLength 200 */
+  /**
+     * Optional label for the snapshot. Derived from the last booking date in the file when omitted.
+     * @maxLength 200
+     */
   reportingPeriod?: string;
 }
 
@@ -722,6 +778,8 @@ export interface ImportPublishInput {
   confirmDropped: boolean;
   /** Required to publish while the competition window is closed. */
   overrideWhenClosed?: boolean;
+  /** Required to publish a file whose cut-off month is earlier than the live board, which rewinds the race. */
+  confirmEarlierCutoff?: boolean;
 }
 
 /**

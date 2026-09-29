@@ -5,6 +5,7 @@
  * Travel Black Golden Ticket leaderboard API. The OpenAPI contract is the single source of truth for every schema and every request/response contract used by the api-server and the React client.
  * OpenAPI spec version: 0.2.0
  */
+import type { ImportCoverage } from './importCoverage';
 import type { ImportInfo } from './importInfo';
 import type { ImportIssue } from './importIssue';
 import type { ImportReportSummary } from './importReportSummary';
@@ -15,6 +16,7 @@ import type { ImportRowReport } from './importRowReport';
  */
 export interface ImportReport {
   importInfo: ImportInfo;
+  coverage: ImportCoverage;
   reportIssues: ImportIssue[];
   summary: ImportReportSummary;
   /**

@@ -40,4 +40,14 @@ export interface ImportSummary {
      * @nullable
      */
   publishedLabel: string | null;
+  /**
+     * Last booking date found in this upload, which fixes how far the race has been measured.
+     * @nullable
+     */
+  cutoffDate?: Date | null;
+  /**
+     * Earliest booking date found in this upload.
+     * @nullable
+     */
+  coverageStart?: Date | null;
 }

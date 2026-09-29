@@ -17,6 +17,8 @@ export interface PublishResult {
      * @maxLength 200
      */
   label: string;
+  /** Last booking date in the published file, derived from the upload. */
+  cutoffDate?: Date | null;
   publishedAt: Date;
   /**
      * @minLength 1

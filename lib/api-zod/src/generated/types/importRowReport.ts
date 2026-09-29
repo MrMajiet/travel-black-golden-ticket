@@ -32,6 +32,20 @@ export interface ImportRowReport {
      * @nullable
      */
   value: number | null;
+  /**
+     * How many raw booking lines this consultant+agency pair collapsed into.
+     * @minimum 1
+     */
+  lineCount: number;
+  /** @nullable */
+  earliestDate: Date | null;
+  /** @nullable */
+  latestDate: Date | null;
+  /**
+     * Every YYYY-MM month covered by this row, in order.
+     * @items.pattern ^[0-9]{4}-[0-9]{2}$
+     */
+  months: string[];
   status: ImportRowReportStatus;
   errors: ImportIssue[];
   warnings: ImportIssue[];
