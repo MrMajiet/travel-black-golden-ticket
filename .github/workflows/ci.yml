@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Never let two runs write to the same throwaway database, and stop a run
+# without deleting the database: a torn-down database turns a real failure into
+# a confusing "cannot reach the database" error.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Points at the Postgres service below. The test runner creates and drops its
+  # own throwaway database on this server; it never touches travel_black itself.
+  ADMIN_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+  # Use the psql client on PATH rather than shelling into a compose container.
+  TEST_PSQL_MODE: psql
+  TEST_API_PORT: "5199"
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm run typecheck
+
+      # Builds the API, creates a throwaway database, seeds it, runs the suite
+      # against a server started for the purpose, and tears everything down.
+      # Cannot touch real data: the runner refuses to run unless the test
+      # database name contains "test".
+      - name: Test
+        run: pnpm --filter @workspace/api-server run test
+
+      - name: Build
+        run: pnpm run build

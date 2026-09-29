@@ -10,8 +10,24 @@ import {
   isoDateLabel,
   publicEntry,
 } from "../lib/competition";
+import { publicReadLimiter } from "../lib/public-rate-limit";
 
 const router: IRouter = Router();
+
+// Cacheable public reads, but nothing stops a single client hammering them.
+// Scoped by path rather than by router: every router here is mounted on the
+// same parent without a path, so a bare `router.use()` would also run for
+// admin and import requests and share their budget.
+const PUBLIC_READ_PATHS = ["/standings", "/contact", "/prizes", "/terms"];
+
+router.use((req, res, next) => {
+  const path = req.path.replace(/\/+$/, "") || "/";
+  if (!PUBLIC_READ_PATHS.includes(path)) {
+    next();
+    return;
+  }
+  publicReadLimiter(req, res, next);
+});
 
 router.get("/standings", async (req, res): Promise<void> => {
   const settings = await getSettings();
