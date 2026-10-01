@@ -45,7 +45,7 @@ import {
   type Settings,
   type Standings,
 } from '@workspace/api-client-react';
-import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, ChevronRight, CircleAlert, FileText, History, KeyRound, LockKeyhole, LogOut, Minus, RotateCcw, Save, SearchX, Settings2, Trash2, Trophy, Upload, UsersRound, X } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, FileText, History, KeyRound, LockKeyhole, LogOut, Minus, RotateCcw, Save, SearchX, Settings2, Trash2, Trophy, Upload, UsersRound, X } from 'lucide-react';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ErrorBoundary } from '@/components/error-boundary';
@@ -432,13 +432,17 @@ function Hero({ standings }: { standings: Standings }) {
             </span>
           </h1>
 
-          <p className="mx-auto mt-8 max-w-md text-base leading-relaxed" style={{ color: 'var(--pearl-dim)' }}>
+          <p className="mx-auto mt-5 max-w-md text-base leading-relaxed" style={{ color: 'var(--pearl-dim)' }}>
             Every booking you send us moves you up the field. Three consultants finish in front.
           </p>
 
-          <div className="mx-auto mt-10 max-w-lg">
+          <div className="mx-auto mt-8 max-w-lg">
             <Countdown closesAt={standings.closesAt} />
           </div>
+
+          <p className="mx-auto mt-10 max-w-md text-[15px] leading-relaxed" style={{ color: 'var(--pearl-dim)' }}>
+            This site closes 2 weeks before the competition ends.
+          </p>
         </div>
       </div>
 
@@ -453,6 +457,32 @@ function Hero({ standings }: { standings: Standings }) {
    ========================================================================== */
 
 const PLINTH_HEIGHT: Record<number, number> = { 1: 118, 2: 88, 3: 70 };
+
+/** Two weeks out the leaders' names come down, ahead of the announcement. */
+const FINAL_TWO_WEEKS_MS = 14 * 24 * 60 * 60 * 1000;
+
+/**
+ * True once the countdown is inside the final two weeks. Driven off the same
+ * closesAt as the hero clock so the names come down exactly when it reads 14 days.
+ */
+function useFinalTwoWeeks(closesAt: string | null | undefined): boolean {
+  const target = useMemo(() => (closesAt ? new Date(closesAt).getTime() : Number.NaN), [closesAt]);
+  const valid = Number.isFinite(target);
+  const [active, setActive] = useState(false);
+
+  useEffect(() => {
+    if (!valid) {
+      setActive(false);
+      return;
+    }
+    const check = () => setActive(target - Date.now() <= FINAL_TWO_WEEKS_MS);
+    check();
+    const timer = window.setInterval(check, 1000);
+    return () => window.clearInterval(timer);
+  }, [target, valid]);
+
+  return active;
+}
 
 function Plinth({ place }: { place: number }) {
   const h = PLINTH_HEIGHT[place] ?? 70;
@@ -504,18 +534,20 @@ function Plinth({ place }: { place: number }) {
   );
 }
 
-function PodiumColumn({ entry, place }: { entry: Pack['entries'][number]; place: number }) {
+function PodiumColumn({ entry, place, concealed }: { entry: Pack['entries'][number]; place: number; concealed: boolean }) {
   const hasCrest = useAsset(ASSET_CREST);
   const label = entry.gapKm === null || entry.position === 1 ? 'Out front' : `+${km(entry.gapKm)}`;
   const delay = place === 3 ? 0 : place === 2 ? 0.15 : 0.3;
+  /* Hidden rather than removed so the plinths keep their exact position when the names come down. */
+  const veil = concealed ? { visibility: 'hidden' as const } : {};
   return (
     <div className={`tb-col tb-col--${place} tb-rise`} style={{ animationDelay: `${delay}s` }}>
       {place === 1 && (hasCrest
-        ? <div className="tb-crest" style={{ WebkitMaskImage: `url(${ASSET_CREST})`, maskImage: `url(${ASSET_CREST})` }} />
-        : <div className="tb-crest-fallback"><span>TB</span></div>)}
-      <div className="tb-pname">{entry.consultant}</div>
-      <div className="tb-pco">{entry.company}</div>
-      <div className="tb-pill">{label}</div>
+        ? <div className="tb-crest" aria-hidden={concealed} style={{ WebkitMaskImage: `url(${ASSET_CREST})`, maskImage: `url(${ASSET_CREST})`, ...veil }} />
+        : <div className="tb-crest-fallback" aria-hidden={concealed} style={veil}><span>TB</span></div>)}
+      <div className="tb-pname" aria-hidden={concealed} style={veil}>{entry.consultant}</div>
+      <div className="tb-pco" aria-hidden={concealed} style={veil}>{entry.company}</div>
+      <div className="tb-pill" aria-hidden={concealed} style={veil}>{label}</div>
       <div className="tb-plinth-wrap">
         <Plinth place={place} />
         {place === 1 && <div className="tb-glint" />}
@@ -527,6 +559,7 @@ function PodiumColumn({ entry, place }: { entry: Pack['entries'][number]; place:
 
 function Podium({ standings }: { standings: Standings }) {
   const ref = useReveal<HTMLDivElement>(0.2);
+  const concealed = useFinalTwoWeeks(standings.closesAt);
   const leaders = standings.packs.flatMap((pack) => pack.entries).slice(0, 3);
   if (!leaders.length) return null;
 
@@ -540,9 +573,9 @@ function Podium({ standings }: { standings: Standings }) {
           <h2 className="font-display mt-3 text-5xl tracking-[-.035em] sm:text-6xl">The podium</h2>
         </div>
         <div className="tb-podium">
-          {leaders[1] ? <PodiumColumn entry={leaders[1]} place={2} /> : <div />}
-          {leaders[0] ? <PodiumColumn entry={leaders[0]} place={1} /> : <div />}
-          {leaders[2] ? <PodiumColumn entry={leaders[2]} place={3} /> : <div />}
+          {leaders[1] ? <PodiumColumn entry={leaders[1]} place={2} concealed={concealed} /> : <div />}
+          {leaders[0] ? <PodiumColumn entry={leaders[0]} place={1} concealed={concealed} /> : <div />}
+          {leaders[2] ? <PodiumColumn entry={leaders[2]} place={3} concealed={concealed} /> : <div />}
         </div>
       </div>
       <div className="tb-floor mt-0" />
@@ -605,7 +638,7 @@ function Movement({ value, isNew }: { value: number; isNew?: boolean }) {
   return <span className="tb-mv"><Minus size={11} strokeWidth={2} /></span>;
 }
 
-function StandingsRow({ entry, ahead, behind, tight, open, highlight, onToggle }: {
+function StandingsRow({ entry, ahead, behind, tight, open, highlight, onToggle, concealed }: {
   entry: Pack['entries'][number];
   ahead?: Pack['entries'][number];
   behind?: Pack['entries'][number];
@@ -613,6 +646,7 @@ function StandingsRow({ entry, ahead, behind, tight, open, highlight, onToggle }
   open: boolean;
   highlight: boolean;
   onToggle: () => void;
+  concealed: boolean;
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
   const [live, setLive] = useState(false);
@@ -626,6 +660,7 @@ function StandingsRow({ entry, ahead, behind, tight, open, highlight, onToggle }
 
   const x = Math.max(8, Math.min(100, entry.xPct));
   const gapLabel = entry.gapKm === null || entry.position === 1 ? 'Out front' : entry.gapKm === 0 ? 'Level' : `+${km(entry.gapKm)}`;
+  const who = concealed ? 'TBA' : entry.consultant;
 
   return (
     <div ref={ref} data-testid={`row-standing-${entry.position}`} data-standing-block="true" data-standing-position={entry.position}>
@@ -634,13 +669,13 @@ function StandingsRow({ entry, ahead, behind, tight, open, highlight, onToggle }
         data-testid={`button-expand-${entry.position}`}
         onClick={onToggle}
         aria-expanded={open}
-        data-standing-name={entry.consultant.toLowerCase()}
+        data-standing-name={concealed ? `tba-${entry.position}` : entry.consultant.toLowerCase()}
         className={`tb-row tb-grid ${entry.position === 1 ? 'tb-row--lead' : ''} ${entry.position <= 3 ? 'tb-row--podium' : ''} ${highlight ? 'is-hit' : ''} ${open ? 'is-open' : ''}`}
       >
         <span className="tb-pos">{String(entry.position).padStart(2, '0')}</span>
         <span className="tb-who">
-          <span className="tb-name">{entry.consultant}</span>
-          <span className="tb-co">{entry.company}</span>
+          <span className="tb-name">{who}</span>
+          <span className="tb-co">{concealed ? '' : entry.company}</span>
         </span>
         <span className="tb-mv-c"><Movement value={entry.movement} isNew={entry.isNew} /></span>
         <span className="tb-track">
@@ -651,7 +686,7 @@ function StandingsRow({ entry, ahead, behind, tight, open, highlight, onToggle }
         <span className={`tb-gap ${tight ? 'is-tight' : ''}`}>{gapLabel}</span>
       </button>
 
-      {open && (
+      {open && !concealed && (
         <div className="tb-detail">
           <div className="grid gap-1.5" style={{ minWidth: '15rem' }}>
             {ahead
@@ -670,15 +705,13 @@ function StandingsRow({ entry, ahead, behind, tight, open, highlight, onToggle }
 
 function StandingsTable({ standings }: { standings: Standings }) {
   const ref = useReveal<HTMLDivElement>(0.05);
+  const concealed = useFinalTwoWeeks(standings.closesAt);
   const [open, setOpen] = useState<number | null>(null);
   const [query, setQuery] = useState('');
   const [guideOpen, setGuideOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [focus, setFocus] = useState<{ lo: number; hi: number } | null>(null);
   const [searchFailed, setSearchFailed] = useState(false);
-  const [pageInput, setPageInput] = useState('');
-  const [pageError, setPageError] = useState('');
-  const [pageDropdownOpen, setPageDropdownOpen] = useState(false);
   const PAGE_SIZE = 20;
 
   const flat = useMemo(() => standings.packs.flatMap((pack) => pack.entries), [standings]);
@@ -797,15 +830,16 @@ function StandingsTable({ standings }: { standings: Standings }) {
               id="find-consultant"
               data-testid="input-find-name"
               value={query}
+              disabled={concealed}
               onChange={(event) => { setQuery(event.target.value); setSearchFailed(false); }}
               onKeyDown={handleSearchKeyDown}
               onFocus={() => setInputFocused(true)}
               onBlur={() => setInputFocused(false)}
-              placeholder="Find your name"
-              aria-label="Find your name"
+              placeholder={concealed ? 'Search closes with the competition' : 'Find your name'}
+              aria-label={concealed ? 'Search closes with the competition' : 'Find your name'}
               aria-expanded={inputFocused && matches.length > 0}
               aria-controls="list-find-results"
-              className="tb-input w-full"
+              className="tb-input w-full disabled:cursor-not-allowed disabled:opacity-55"
               style={{ paddingRight: query ? '2rem' : undefined }}
             />
             {query && (
@@ -886,50 +920,28 @@ function StandingsTable({ standings }: { standings: Standings }) {
             )}
           </div>
           {pageCount > 1 && (
-            <nav className="flex items-center" aria-label="Leaderboard pages top">
+<nav className="flex items-center gap-3" aria-label="Leaderboard pages top">
               <button
                 type="button"
-                data-testid="toggle-page-nav"
-                onClick={() => setPageDropdownOpen((current) => !current)}
-                aria-expanded={pageDropdownOpen}
-                aria-controls="list-page-nav"
-                className="tb-cap flex items-center gap-2"
-                style={{ color: 'var(--gold-400)', background: 'transparent', border: 0, padding: 0, cursor: 'pointer' }}
+                data-testid="button-page-prev-top"
+                onClick={() => { setFocus(null); setPage(pageIndex - 1); goToStandingsTop(); }}
+                disabled={pageIndex <= 1}
+                aria-label="Previous page"
+                className="tb-pager tb-pager-arrow"
               >
-                Page {pageIndex} of {pageCount}
-                <ChevronRight size={13} className={`transition-transform duration-300 ${pageDropdownOpen ? 'rotate-180' : ''}`} />
+                <ChevronLeft size={15} />
               </button>
-              {pageDropdownOpen && (
-                <div className="ml-4 flex items-center gap-3">
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    value={pageInput}
-                    onChange={(e) => { setPageInput(e.target.value.replace(/[^0-9]/g, '')); setPageError(''); }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        const num = parseInt(pageInput, 10);
-                        if (isNaN(num) || num < 1 || num > pageCount) {
-                          setPageError(`Enter a number between 1 and ${pageCount}`);
-                        } else {
-                          setFocus(null);
-                          setPage(num);
-                          setPageInput('');
-                          setPageError('');
-                          setPageDropdownOpen(false);
-                          goToStandingsTop();
-                        }
-                      }
-                    }}
-                    placeholder="Enter a number"
-                    aria-label="Go to page"
-                  className="tb-input px-2 py-1 text-center"
-                  style={{ width: '10rem' }}
-                  />
-                  {pageError && <span className="tb-pager-cap" style={{ color: 'var(--red-400)' }}>{pageError}</span>}
-                </div>
-              )}
+              <span className="tb-cap" style={{ color: 'var(--gold-400)' }}>Page {pageIndex} of {pageCount}</span>
+              <button
+                type="button"
+                data-testid="button-page-next-top"
+                onClick={() => { setFocus(null); setPage(pageIndex + 1); goToStandingsTop(); }}
+                disabled={pageIndex >= pageCount}
+                aria-label="Next page"
+                className="tb-pager tb-pager-arrow"
+              >
+                <ChevronRight size={15} />
+              </button>
             </nav>
           )}
         </div>
@@ -967,6 +979,7 @@ function StandingsTable({ standings }: { standings: Standings }) {
                       highlight={matches.some((match) => match.position === entry.position)}
                       open={open === entry.position}
                       onToggle={() => setOpen(open === entry.position ? null : entry.position)}
+                      concealed={concealed}
                     />
                   );
                 })}
@@ -976,10 +989,28 @@ function StandingsTable({ standings }: { standings: Standings }) {
         </div>
 
         {pageCount > 1 && (
-          <nav className="mt-7 flex items-center justify-center gap-8" aria-label="Leaderboard pages">
-            <button type="button" data-testid="button-page-prev" onClick={() => { setFocus(null); setPage(pageIndex - 1); goToStandingsTop(); }} disabled={pageIndex <= 1} className="eyebrow eyebrow-quiet tb-pager">Previous page</button>
-            <span className="tb-pager-cap">Page {pageIndex} of {pageCount}</span>
-            <button type="button" data-testid="button-page-next" onClick={() => { setFocus(null); setPage(pageIndex + 1); goToStandingsTop(); }} disabled={pageIndex >= pageCount} className="eyebrow eyebrow-quiet tb-pager">Next page</button>
+          <nav className="mt-7 flex items-center justify-center gap-3" aria-label="Leaderboard pages">
+            <button
+              type="button"
+              data-testid="button-page-prev"
+              onClick={() => { setFocus(null); setPage(pageIndex - 1); goToStandingsTop(); }}
+              disabled={pageIndex <= 1}
+              aria-label="Previous page"
+              className="tb-pager tb-pager-arrow"
+            >
+              <ChevronLeft size={15} />
+            </button>
+            <span className="tb-cap" style={{ color: 'var(--gold-400)' }}>Page {pageIndex} of {pageCount}</span>
+            <button
+              type="button"
+              data-testid="button-page-next"
+              onClick={() => { setFocus(null); setPage(pageIndex + 1); goToStandingsTop(); }}
+              disabled={pageIndex >= pageCount}
+              aria-label="Next page"
+              className="tb-pager tb-pager-arrow"
+            >
+              <ChevronRight size={15} />
+            </button>
           </nav>
         )}
       </div>
@@ -1269,7 +1300,10 @@ function Notice({ children, error = false, className = 'text-xs' }: { children: 
   );
 }
 
-/** Renders a reporting period label in the stored format, e.g. "January 10 to September 15 2026". */
+/** Every reporting period starts here; the admin can only choose the end date. */
+const REPORTING_PERIOD_START = new Date(2026, 0, 1);
+
+/** Renders a reporting period label in the stored format, e.g. "January 1 to September 15 2026". */
 function reportingPeriodFromRange(from: Date, to: Date): string {
   const monthDay = (date: Date) => `${date.toLocaleString('en-GB', { month: 'long' })} ${date.getDate()}`;
   return `${monthDay(from)} to ${monthDay(to)} ${to.getFullYear()}`;
@@ -1310,11 +1344,18 @@ function isSameDay(a: Date, b: Date): boolean {
 
 function ReportingPeriodCalendar({ value, onSelect, onClose }: { value: ReportingPeriodRange | undefined; onSelect: (from: Date, to: Date) => void; onClose: () => void }) {
   const now = new Date();
-  const anchor = value?.from ?? now;
-  const [viewYear, setViewYear] = useState(anchor.getFullYear());
-  const [viewMonth, setViewMonth] = useState(anchor.getMonth());
-  const [from, setFrom] = useState<Date | null>(value?.from ?? null);
+  const from = REPORTING_PERIOD_START;
+  /** The only browsable months: the current month and the one before it. Each keeps its own year, so December resolves to the previous year. */
+  const months = [
+    new Date(now.getFullYear(), now.getMonth() - 1, 1),
+    new Date(now.getFullYear(), now.getMonth(), 1),
+  ];
+  const requested = value?.to ?? months[1];
+  const storedMonth = months.findIndex((month) => month.getTime() === new Date(requested.getFullYear(), requested.getMonth(), 1).getTime());
+  const [monthIndex, setMonthIndex] = useState(storedMonth === -1 ? 1 : storedMonth);
   const [to, setTo] = useState<Date | null>(value?.to ?? null);
+  const viewMonth = months[monthIndex].getMonth();
+  const viewYear = months[monthIndex].getFullYear();
   const firstWeekday = new Date(viewYear, viewMonth, 1).getDay();
   const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
   const cells = Math.ceil((firstWeekday + daysInMonth) / 7) * 7;
@@ -1322,25 +1363,21 @@ function ReportingPeriodCalendar({ value, onSelect, onClose }: { value: Reportin
     const day = index - firstWeekday + 1;
     return day >= 1 && day <= daysInMonth ? day : null;
   });
-  const rangeStart = from && to ? new Date(Math.min(from.getTime(), to.getTime())) : null;
-  const rangeEnd = from && to ? new Date(Math.max(from.getTime(), to.getTime())) : null;
+  const rangeEnd = to && to.getTime() > from.getTime() ? to : null;
+  const isBeforeStart = (day: number) => new Date(viewYear, viewMonth, day).getTime() < from.getTime();
   const pick = (day: number) => {
+    if (isBeforeStart(day)) return;
     const date = new Date(viewYear, viewMonth, day);
-    if (!from || to) {
-      setFrom(date);
-      setTo(null);
-      return;
-    }
-    const start = date.getTime() < from.getTime() ? date : from;
-    const end = date.getTime() < from.getTime() ? from : date;
-    onSelect(start, end);
+    setTo(date);
+    onSelect(from, date);
     onClose();
   };
   const dayCell = (day: number): { background: string; color: string } => {
     const date = new Date(viewYear, viewMonth, day);
-    const isEdge = (from !== null && isSameDay(date, from)) || (to !== null && isSameDay(date, to));
+    const isEdge = isSameDay(date, from) || (to !== null && isSameDay(date, to));
     if (isEdge) return { background: 'linear-gradient(120deg, var(--gold-500), var(--gold-300))', color: 'var(--ink)' };
-    if (rangeStart && rangeEnd && date.getTime() >= rangeStart.getTime() && date.getTime() <= rangeEnd.getTime()) {
+    if (isBeforeStart(day)) return { background: 'transparent', color: 'var(--gold-700)' };
+    if (rangeEnd && date.getTime() > from.getTime() && date.getTime() <= rangeEnd.getTime()) {
       return { background: 'rgba(201, 153, 34, 0.16)', color: 'var(--pearl-dim)' };
     }
     return { background: 'transparent', color: 'var(--pearl-dim)' };
@@ -1351,34 +1388,20 @@ function ReportingPeriodCalendar({ value, onSelect, onClose }: { value: Reportin
         <div className="relative flex-1">
           <select
             aria-label="Month"
-            value={viewMonth}
-            onChange={(event) => setViewMonth(Number(event.target.value))}
+            value={monthIndex}
+            onChange={(event) => setMonthIndex(Number(event.target.value))}
             className="tb-input appearance-none pr-8"
             style={{ cursor: 'pointer' }}
           >
-            {Array.from({ length: 12 }, (_, month) => (
-              <option key={month} value={month}>{monthName(month)}</option>
-            ))}
-          </select>
-          <ChevronDown size={14} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--gold-500)' }} />
-        </div>
-        <div className="relative w-[6.5rem]">
-          <select
-            aria-label="Year"
-            value={viewYear}
-            onChange={(event) => setViewYear(Number(event.target.value))}
-            className="tb-input appearance-none pr-8"
-            style={{ cursor: 'pointer' }}
-          >
-            {Array.from({ length: 11 }, (_, index) => now.getFullYear() - 5 + index).map((year) => (
-              <option key={year} value={year}>{year}</option>
+            {months.map((month, index) => (
+              <option key={index} value={index}>{monthName(month.getMonth())} {month.getFullYear()}</option>
             ))}
           </select>
           <ChevronDown size={14} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--gold-500)' }} />
         </div>
       </div>
       <div className="mt-5 flex items-center justify-between gap-2 font-data text-[10px] uppercase tracking-[.08em]" style={{ color: 'var(--pearl-faint)' }}>
-        <span>From <b style={{ color: from ? 'var(--gold-300)' : 'var(--gold-700)' }}>{from ? formatDayShort(from) : 'select'}</b></span>
+        <span>From <b style={{ color: 'var(--gold-300)' }}>{formatDayShort(from)} {from.getFullYear()}</b></span>
         <ArrowRight size={12} className="shrink-0" style={{ color: 'var(--gold-600)' }} />
         <span className="text-right">To <b style={{ color: to ? 'var(--gold-300)' : 'var(--gold-700)' }}>{to ? formatDayShort(to) : 'select'}</b></span>
       </div>
@@ -1395,8 +1418,9 @@ function ReportingPeriodCalendar({ value, onSelect, onClose }: { value: Reportin
             <button
               key={index}
               type="button"
+              disabled={isBeforeStart(day)}
               onClick={() => pick(day)}
-              className="h-10 rounded-sm text-sm transition-colors hover:bg-[var(--wash)] hover:text-[var(--gold-200)]"
+              className="h-10 rounded-sm text-sm transition-colors enabled:hover:bg-[var(--wash)] enabled:hover:text-[var(--gold-200)] disabled:cursor-not-allowed"
               style={{
                 fontFamily: 'var(--app-font-mono)',
                 ...dayCell(day),
@@ -1588,7 +1612,7 @@ function RosterPanel() {
                 <ReportingPeriodCalendar value={insertedRange} onSelect={(from, to) => setLabel(reportingPeriodFromRange(from, to))} onClose={() => setPickOpen(false)} />
               </PopoverContent>
             </Popover>
-            <p className="mt-2 text-[11px] leading-relaxed" style={{ color: 'var(--pearl-faint)' }}>Leave this blank and the label is taken from the last booking date in the file. Each upload must cover the whole competition from the opening date up to the month you are adding.</p>
+            <p className="mt-2 text-[11px] leading-relaxed" style={{ color: 'var(--pearl-faint)' }}>Leave this blank and the label is taken from the last booking date in the file. Every reporting period starts on 1 January 2026, so the calendar only lets you set the end date, within the current or previous month.</p>
           </label>
           <label className="mt-5 flex cursor-pointer items-center gap-3 border border-dashed px-4 py-4 text-xs" style={{ borderColor: 'var(--gold-700)', background: 'var(--ink-2)', color: 'var(--gold-200)' }}>
             <Upload size={15} /><span>{picked ? picked.name : 'Choose a CSV file'}</span>
