@@ -9,6 +9,7 @@ import { logger } from "./lib/logger";
 import { corsOrigins, isProduction, trustProxyHops } from "./lib/config";
 
 const app: Express = express();
+app.disable("x-powered-by");
 
 // Trust the proxy hops configured outside the container so that secure cookies
 // and client-IP rate limiting work correctly behind a load balancer / proxy.
