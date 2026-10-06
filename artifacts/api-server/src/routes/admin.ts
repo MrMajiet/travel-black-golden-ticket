@@ -3,6 +3,7 @@ import { Router, type IRouter } from "express";
 import {
   AdminLoginBody,
   AdminLoginResponse,
+  GetAdminAuditQueryParams,
   GetAdminAuditResponse,
   GetAdminPrizesResponse,
   GetAdminSessionResponse,
@@ -455,13 +456,16 @@ router.post("/admin/revert/:id", requireAdminCsrf, async (req, res): Promise<voi
 });
 
 router.get("/admin/audit", requireAdmin, async (req, res): Promise<void> => {
-  const rawLimit = Number(req.query.limit ?? 100);
-  const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(Math.trunc(rawLimit), 1), 500) : 100;
+  const query = GetAdminAuditQueryParams.safeParse(req.query);
+  if (!query.success) {
+    res.status(400).json({ error: query.error.message });
+    return;
+  }
   const rows = await db
     .select()
     .from(adminAuditLogsTable)
     .orderBy(desc(adminAuditLogsTable.createdAt))
-    .limit(limit);
+    .limit(query.data.limit);
   const result = rows.map((row) => ({
     id: row.id,
     actor: row.actor,

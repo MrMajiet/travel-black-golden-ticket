@@ -63,6 +63,10 @@ app.use(express.urlencoded({ extended: true }));
 
 app.use("/api", router);
 
+app.use("/api", (_req: express.Request, res: express.Response): void => {
+  res.status(404).json({ error: "Not found" });
+});
+
 // Serve the built single-page application from the same origin. The path is
 // resolved relative to the bundled output directory (dist/index.mjs) and can
 // be overridden via WEB_DIST_DIR. In development the Vite server owns the
@@ -83,6 +87,13 @@ app.use(
     if (err instanceof multer.MulterError) {
       const status = err.code === "LIMIT_FILE_SIZE" ? 413 : 400;
       res.status(status).json({ error: err.message });
+      return;
+    }
+    const clientStatus = (err as { status?: unknown }).status ?? (err as { statusCode?: unknown }).statusCode;
+    if (typeof clientStatus === "number" && clientStatus >= 400 && clientStatus < 500) {
+      const expose = (err as { expose?: unknown }).expose === true;
+      logger.warn({ err, status: clientStatus }, "Request rejected");
+      res.status(clientStatus).json({ error: expose ? err.message : "Invalid request" });
       return;
     }
     if (err) {

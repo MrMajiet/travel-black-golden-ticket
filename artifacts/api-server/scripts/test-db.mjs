@@ -249,7 +249,10 @@ async function cleanup() {
   if (cleanedUp) return;
   cleanedUp = true;
   for (const child of children) {
-    if (child.exitCode === null) {
+    if (child.exitCode !== null) continue;
+    if (process.platform === "win32") {
+      spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+    } else {
       child.kill();
     }
   }

@@ -110,17 +110,21 @@ test("admin audit history is newest first and well-formed", async () => {
   }
 });
 
-test("admin audit history honours and clamps the limit", async () => {
+test("admin audit history honours the limit and rejects values outside the contract", async () => {
   const session = await login();
   const { status, body } = await adminJson(session, "/api/admin/audit?limit=1");
   assert.equal(status, 200);
   assert.ok(Array.isArray(body));
   assert.ok(body.length <= 1, "limit=1 must return at most one entry");
 
-  const { status: clampStatus, body: clamped } = await adminJson(session, "/api/admin/audit?limit=0");
-  assert.equal(clampStatus, 200);
-  assert.ok(Array.isArray(clamped));
-  assert.ok(clamped.length <= 1, "limit below the minimum must clamp to one entry");
+  const { status: belowMin } = await adminJson(session, "/api/admin/audit?limit=0");
+  assert.equal(belowMin, 400, "limit below the contract minimum must be rejected");
+
+  const { status: aboveMax } = await adminJson(session, "/api/admin/audit?limit=100000");
+  assert.equal(aboveMax, 400, "limit above the contract maximum must be rejected");
+
+  const { status: notANumber } = await adminJson(session, "/api/admin/audit?limit=abc");
+  assert.equal(notANumber, 400, "a non-numeric limit must be rejected");
 });
 
 test("the competition window must close strictly after it opens", async () => {
