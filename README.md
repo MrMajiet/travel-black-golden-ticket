@@ -130,9 +130,32 @@ consistent with the settings data when the competition dates change:
 
 ## Deploying
 
-The hosting platform is not fixed yet, so this section lists the requirements
-rather than prescribing a provider. It works on any Docker host that can run
-Postgres and a container.
+The repository ships a Render Blueprint (`render.yaml`) that provisions a
+Postgres database and a Docker web service from this Dockerfile. It works on
+any Docker host that can run Postgres and a container; the notes below use
+Render because it is free to start.
+
+### Render (Blueprint)
+
+1. Push this repository to GitHub. Render reads `render.yaml` from the branch.
+2. In the Render Dashboard choose **New > Blueprint**, connect the repository,
+   and apply. Render creates the database and the web service.
+3. When prompted, set `ADMIN_PASSWORD` (the admin desk login). Render generates
+   `SESSION_SECRET` automatically.
+4. On deploy, the container entrypoint runs `drizzle-kit push` to create or
+   update the schema, then starts the API, which serves the web app from the
+   same origin.
+
+Free-tier caveats that matter for a twelve-month competition:
+
+- Free Render Postgres **expires 30 days after creation** (with a 14-day grace
+  period before deletion). Upgrade it to a paid plan, or point `DATABASE_URL` at
+  a free database that does not expire (for example Neon or Supabase), before it
+  lapses. The competition history cannot be reconstructed from the code.
+- Free web services spin down after 15 minutes idle and take about a minute to
+  wake on the next request.
+- The service is served over HTTPS on its `onrender.com` domain, which the
+  `Secure` admin cookie requires.
 
 ### Build
 

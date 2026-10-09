@@ -8,22 +8,27 @@ COPY pnpm-workspace.yaml .npmrc package.json pnpm-lock.yaml tsconfig.json tsconf
 COPY artifacts ./artifacts
 COPY lib ./lib
 COPY scripts ./scripts
+COPY docker-entrypoint.sh ./
 
+RUN chmod +x docker-entrypoint.sh
 RUN pnpm install --frozen-lockfile
 RUN pnpm --filter @workspace/api-server build
 RUN pnpm --filter @workspace/travel-black-golden-ticket build
+RUN cp -r artifacts/travel-black-golden-ticket/dist/public artifacts/api-server/dist/public
 
 FROM node:24-alpine
 
 WORKDIR /app
 
-COPY --from=builder /app/artifacts/api-server/dist ./artifacts/api-server/dist
-COPY --from=builder /app/artifacts/api-server/package.json ./artifacts/api-server/package.json
-COPY --from=builder /app/artifacts/travel-black-golden-ticket/dist/public ./artifacts/api-server/dist/public
+# The API bundle is self-contained and serves the built web app from the same
+# origin. Keeping the workspace alongside it (schema source + installed
+# drizzle-kit) lets the entrypoint sync the database schema with
+# `drizzle-kit push` before the server starts.
+COPY --from=builder /app ./
 
 WORKDIR /app/artifacts/api-server
 
 ENV NODE_ENV=production
 EXPOSE 5000
 
-CMD ["node", "--enable-source-maps", "./dist/index.mjs"]
+CMD ["/app/docker-entrypoint.sh"]
