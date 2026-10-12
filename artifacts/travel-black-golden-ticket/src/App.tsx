@@ -678,10 +678,10 @@ function StandingsRow({ entry, ahead, behind, tight, open, highlight, onToggle, 
           <span className="tb-co">{concealed ? '' : entry.company}</span>
         </span>
         <span className="tb-mv-c"><Movement value={entry.movement} isNew={entry.isNew} /></span>
-        <span className="tb-track">
+        <span className="tb-track" style={{ '--x-frac': `${live ? x / 100 : 0}` } as React.CSSProperties}>
           <span className="tb-track-base" />
-          <span className="tb-trail" style={{ width: live ? `${x}%` : 0 }} />
-          <span className="tb-dot" style={{ left: live ? `${x}%` : 0 }} />
+          <span className="tb-trail" />
+          <span className="tb-dot" />
         </span>
         <span className={`tb-gap ${tight ? 'is-tight' : ''}`}>{gapLabel}</span>
       </button>
@@ -948,11 +948,11 @@ function StandingsTable({ standings }: { standings: Standings }) {
 
         <div className="tb-panel px-3 py-2 sm:px-5 sm:py-3">
           <div className="tb-grid tb-axis" aria-hidden="true">
-            <div />
-            <div className="tb-axis-l">Consultant</div>
-            <div />
-            <div className="tb-scale"><span className="l">Back of the field</span><span className="r">Front</span></div>
-            <div className="tb-axis-l" style={{ textAlign: 'right' }}>Behind</div>
+            <div className="tb-axis-pos" />
+            <div className="tb-axis-l tb-axis-who">Consultant</div>
+            <div className="tb-axis-mv" />
+            <div className="tb-scale tb-axis-scale"><span className="l">Back of the field</span><span className="r">Front</span></div>
+            <div className="tb-axis-l tb-axis-gap">Behind</div>
           </div>
 
           {standings.packs.map((pack) => {
@@ -1232,6 +1232,15 @@ function AdminLayout({ section, setSection, children, onLogout, logoutPending }:
     { id: 'snapshots', label: 'Snapshot history', icon: RotateCcw },
     { id: 'audit', label: 'Audit history', icon: History },
   ];
+  const ribbonRef = useRef<HTMLDivElement | null>(null);
+  const activeTabRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    const ribbon = ribbonRef.current;
+    const active = activeTabRef.current;
+    if (!ribbon || !active) return;
+    const centred = active.offsetLeft - (ribbon.clientWidth - active.offsetWidth) / 2;
+    ribbon.scrollTo({ left: Math.max(0, centred), behavior: 'smooth' });
+  }, [section]);
   return (
     <Shell>
       <div className="min-h-[100dvh] lg:grid lg:grid-cols-[250px_1fr]">
@@ -1273,13 +1282,16 @@ function AdminLayout({ section, setSection, children, onLogout, logoutPending }:
                 <span className="h-2 w-2 rounded-full" style={{ background: 'var(--gold-400)' }} />Private session active
               </div>
             </div>
-            <div className="mt-6 flex gap-1 overflow-x-auto lg:hidden">
+            <div ref={ribbonRef} className="tb-ribbon mt-6 lg:hidden" role="tablist" aria-label="Admin sections">
               {items.map(({ id, label }) => (
                 <button
                   data-testid={`button-mobile-section-${id}`}
                   key={id}
+                  ref={section === id ? activeTabRef : undefined}
+                  role="tab"
+                  aria-selected={section === id}
                   onClick={() => setSection(id)}
-                  className="whitespace-nowrap border-b-2 px-3 py-2 font-data text-[9px] uppercase tracking-[.1em]"
+                  className="tb-ribbon-tab"
                   style={{ borderColor: section === id ? 'var(--gold-400)' : 'transparent', color: section === id ? 'var(--gold-200)' : 'var(--pearl-faint)' }}
                 >{label}</button>
               ))}
@@ -1767,7 +1779,7 @@ function RosterPanel() {
                 <div className="flex items-center gap-3">
                   <StatusChip status={item.status} />
                   <button data-testid={`button-open-import-${item.id}`} type="button" onClick={() => setOpenImportId(item.id)} disabled={item.status === 'published' || item.status === 'pending_review'} className="tb-btn tb-btn-ghost self-start"><RotateCcw size={13} /> Open</button>
-                  <button data-testid={`button-delete-import-${item.id}`} type="button" onClick={() => requestDelete(item.id, item.sourceFilename ?? `Import ${item.id}`)} disabled={deleteImport.isPending} className="tb-btn tb-btn-ghost self-start"><Trash2 size={13} /> Delete</button>
+                  <button data-testid={`button-delete-import-${item.id}`} type="button" onClick={() => requestDelete(item.id, item.sourceFilename ?? `Import ${item.id}`)} disabled={deleteImport.isPending} className="tb-btn tb-btn-delete self-start"><Trash2 size={13} /> Delete</button>
                 </div>
               </div>
             ))}
@@ -1885,6 +1897,21 @@ function RowRow({ row, draft, setDraft, onSave, onReject, busy }: {
   );
 }
 
+/** Format an ISO instant for a datetime-local input, shown in the browser's local timezone. */
+function toDatetimeLocal(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** Parse a datetime-local value (local time) back into the UTC ISO string the API expects. */
+function fromDatetimeLocal(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toISOString();
+}
+
 function SettingsPanel() {
   const query = useGetAdminSettings({ query: { queryKey: getGetAdminSettingsQueryKey() } });
   const update = useUpdateAdminSettings();
@@ -1911,8 +1938,8 @@ function SettingsPanel() {
             <input
               data-testid={`input-settings-${key}`}
               type={key.endsWith('At') ? 'datetime-local' : key.includes('Km') ? 'number' : 'text'}
-              value={String(form[key as keyof Settings] ?? '')}
-              onChange={(event) => setForm({ ...form, [key]: key.includes('Km') ? Number(event.target.value) : event.target.value })}
+              value={key.endsWith('At') ? toDatetimeLocal(String(form[key as keyof Settings] ?? '')) : String(form[key as keyof Settings] ?? '')}
+              onChange={(event) => setForm({ ...form, [key]: key.includes('Km') ? Number(event.target.value) : key.endsWith('At') ? fromDatetimeLocal(event.target.value) : event.target.value })}
               className="tb-input mt-2"
             />
             {helper[key] && <span className="mt-2 block text-[11px] leading-relaxed" style={{ color: 'var(--pearl-faint)' }}>{helper[key]}</span>}
