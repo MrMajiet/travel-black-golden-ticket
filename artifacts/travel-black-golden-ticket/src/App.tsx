@@ -1304,6 +1304,10 @@ function AdminLayout({ section, setSection, children, onLogout, logoutPending }:
   );
 }
 
+function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback;
+}
+
 function Notice({ children, error = false, className = 'text-xs' }: { children: ReactNode; error?: boolean; className?: string }) {
   return (
     <div className={`mb-6 flex items-center gap-3 border px-4 py-3 ${className}`} style={{ borderColor: error ? 'var(--gold-600)' : 'var(--hair)', color: error ? 'var(--gold-300)' : 'var(--pearl-dim)' }}>
@@ -1469,6 +1473,7 @@ function RosterPanel() {
   const [openImportId, setOpenImportId] = useState<number | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; label: string } | null>(null);
   const [pickOpen, setPickOpen] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const insertedRange = useMemo(() => reportingPeriodToRange(label), [label]);
   const resumed = useResumeReport(openImportId);
 
@@ -1481,6 +1486,7 @@ function RosterPanel() {
     setConfirmEarlierCutoff(false);
     setDrafts({});
     setOpenImportId(null);
+    setActionError(null);
   }, [resumed.data]);
 
   const source = picked ?? (raw.trim().length > 0 ? new File([raw], 'paste.csv', { type: 'text/csv' }) : null);
@@ -1516,6 +1522,7 @@ function RosterPanel() {
     setConfirmEarlierCutoff(false);
     setDrafts({});
     setOpenImportId(null);
+    setActionError(null);
   };
 
   const submitUpload = () => {
@@ -1529,8 +1536,10 @@ function RosterPanel() {
           setConfirmDropped(false);
           setOverrideWhenClosed(false);
           setDrafts({});
+          setActionError(null);
           queryClient.invalidateQueries({ queryKey: getGetAdminImportsQueryKey() });
         },
+        onError: (error) => setActionError(errorMessage(error, 'Could not validate the roster.')),
       },
     );
   };
@@ -1547,7 +1556,14 @@ function RosterPanel() {
     if (Object.keys(body).length === 0) return;
     patchRow.mutate(
       { id: importId as number, rowId: row.id, data: body },
-      { onSuccess: (data) => { setReport(data); setDrafts((prev) => { const next = { ...prev }; delete next[row.id]; return next; }); } },
+      {
+        onSuccess: (data) => {
+          setReport(data);
+          setDrafts((prev) => { const next = { ...prev }; delete next[row.id]; return next; });
+          setActionError(null);
+        },
+        onError: (error) => setActionError(errorMessage(error, 'Could not save that row.')),
+      },
     );
   };
 
@@ -1555,7 +1571,14 @@ function RosterPanel() {
     if (importId == null) return;
     patchRow.mutate(
       { id: importId, rowId: row.id, data: { rejected } },
-      { onSuccess: (data) => { setReport(data); setDrafts((prev) => { const next = { ...prev }; delete next[row.id]; return next; }); } },
+      {
+        onSuccess: (data) => {
+          setReport(data);
+          setDrafts((prev) => { const next = { ...prev }; delete next[row.id]; return next; });
+          setActionError(null);
+        },
+        onError: (error) => setActionError(errorMessage(error, 'Could not update that row.')),
+      },
     );
   };
 
@@ -1568,8 +1591,10 @@ function RosterPanel() {
           queryClient.invalidateQueries({ queryKey: getGetStandingsQueryKey() });
           queryClient.invalidateQueries({ queryKey: getGetAdminSnapshotsQueryKey() });
           queryClient.invalidateQueries({ queryKey: getGetAdminImportsQueryKey() });
+          setActionError(null);
           clearImportState();
         },
+        onError: (error) => setActionError(errorMessage(error, 'Could not publish this report.')),
       },
     );
   };
@@ -1602,6 +1627,7 @@ function RosterPanel() {
   return (
     <div className="max-w-6xl">
       <Notice className="text-sm">Booking values are restricted to this private admin preview and are never sent to the public board.</Notice>
+      {actionError && <Notice error className="text-sm">{actionError}</Notice>}
       <div className="grid gap-8 xl:grid-cols-2">
         <section className="border p-6 sm:p-8" style={{ borderColor: 'var(--hair)', background: 'var(--surface)' }}>
           <div className="flex items-center justify-between">
@@ -1851,7 +1877,6 @@ function RowRow({ row, draft, setDraft, onSave, onReject, busy }: {
   const editing = row.errors.length > 0 || row.status === 'error';
   const excluded = row.status === 'rejected';
   const value = draft?.value ?? defaultDraft(row).value;
-  const movementLabel = row.movement > 0 ? `+${row.movement}` : String(row.movement);
   const field = 'w-full min-w-0 flex-none border bg-[var(--ink-2)] px-2 py-2 font-data text-xs outline-none';
   return (
     <div className="border-b py-3" style={{ borderColor: 'var(--hair-soft)' }}>
@@ -1874,7 +1899,8 @@ function RowRow({ row, draft, setDraft, onSave, onReject, busy }: {
             </span>
             {!excluded && (
               <span className="hidden flex-none font-data text-[10px] sm:inline" style={{ color: row.movement > 0 ? 'var(--gold-400)' : row.movement < 0 ? 'var(--gold-600)' : 'var(--pearl-faint)' }}>
-                {row.position != null ? <>#{row.position} · </> : null}{row.isNew ? 'new' : movementLabel === '0' ? 'no move' : `${movementLabel} ▲`}
+                {row.position != null ? <>#{row.position} · </> : null}
+                {row.isNew ? 'new' : row.movement === 0 ? 'no move' : row.movement > 0 ? `+${row.movement} ▲` : `${Math.abs(row.movement)} ▼`}
               </span>
             )}
           </>
@@ -1918,10 +1944,14 @@ function SettingsPanel() {
   const client = useQueryClient();
   const defaults: Settings = { routeKm: 1600, packKm: 130, opensAt: '2025-01-01T00:00', closesAt: '2025-12-31T23:59', cadence: 'Refreshed monthly', updatedLabel: 'Standings update', contactEmail: 'goldenticket@travelblack.co.za', legendBody: 'Distance is calculated from confirmed booking value converted to kilometres.' };
   const [form, setForm] = useState<Settings>(query.data ?? defaults);
+  const [saveError, setSaveError] = useState<string | null>(null);
   useEffect(() => { if (query.data) setForm(query.data); }, [query.data]);
   const save = (event: FormEvent) => {
     event.preventDefault();
-    update.mutate({ data: form }, { onSuccess: (data) => { setForm(data); client.invalidateQueries({ queryKey: getGetAdminSettingsQueryKey() }); client.invalidateQueries({ queryKey: getGetStandingsQueryKey() }); } });
+    update.mutate({ data: form }, {
+      onSuccess: (data) => { setForm(data); setSaveError(null); client.invalidateQueries({ queryKey: getGetAdminSettingsQueryKey() }); client.invalidateQueries({ queryKey: getGetStandingsQueryKey() }); },
+      onError: (error) => setSaveError(errorMessage(error, 'Could not save these settings.')),
+    });
   };
   const helper: Record<string, string> = {
     routeKm: 'Route length sets how spread out the field feels. Shorter bunches everyone together and keeps the back of the field feeling in the race. Longer stretches it and makes the leaders look untouchable.',
@@ -1931,6 +1961,7 @@ function SettingsPanel() {
     <form onSubmit={save} className="max-w-3xl border p-6 sm:p-8" style={{ borderColor: 'var(--hair)', background: 'var(--surface)' }}>
       <p className="eyebrow">Board configuration</p>
       <p className="mt-3 text-sm leading-relaxed" style={{ color: 'var(--pearl-dim)' }}>These settings shape the public board without exposing any commercial data.</p>
+      {saveError && <Notice error>{saveError}</Notice>}
       <div className="mt-8 grid gap-5 sm:grid-cols-2">
         {([['routeKm', 'Route distance (km)'], ['cadence', 'Update cadence'], ['updatedLabel', 'Visible update label'], ['opensAt', 'Competition opens'], ['closesAt', 'Competition closes'], ['contactEmail', 'Contact email']] as const).map(([key, label]) => (
           <label className="block" key={key}>
@@ -1960,10 +1991,12 @@ function PrizesPanel() {
   const update = useUpdateAdminPrizes();
   const client = useQueryClient();
   const [prizes, setPrizes] = useState<Prize[]>([]);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const current = prizes.length ? prizes : query.data ?? [];
   const change = (id: number, key: keyof Prize, value: string) => setPrizes(current.map((prize) => prize.id === id ? { ...prize, [key]: key === 'sortOrder' ? Number(value) : value } : prize));
   const save = () => update.mutate({ data: { prizes: current.map(({ id: _id, ...prize }) => prize) } }, {
-    onSuccess: (data) => { setPrizes(data); client.invalidateQueries({ queryKey: getGetAdminPrizesQueryKey() }); client.invalidateQueries({ queryKey: getGetPrizesQueryKey() }); },
+    onSuccess: (data) => { setPrizes(data); setSaveError(null); client.invalidateQueries({ queryKey: getGetAdminPrizesQueryKey() }); client.invalidateQueries({ queryKey: getGetPrizesQueryKey() }); },
+    onError: (error) => setSaveError(errorMessage(error, 'Could not save the prizes.')),
   });
 
   return (
@@ -1975,6 +2008,7 @@ function PrizesPanel() {
         </div>
         <button data-testid="button-save-prizes" onClick={save} disabled={!current.length || update.isPending} className="tb-btn tb-btn-primary"><Save size={14} /> Save</button>
       </div>
+      {saveError && <Notice error>{saveError}</Notice>}
       <div className="space-y-3">
         {current.map((prize) => (
           <div key={prize.id} className="border p-5" style={{ borderColor: 'var(--hair)', background: 'var(--surface)' }}>
@@ -2002,9 +2036,11 @@ function TermsPanel() {
   const update = useUpdateAdminTerms();
   const client = useQueryClient();
   const [terms, setTerms] = useState<string[]>([]);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const current = terms.length ? terms : query.data?.terms ?? [];
   const save = () => update.mutate({ data: { terms: current } }, {
-    onSuccess: (data) => { setTerms(data.terms); client.invalidateQueries({ queryKey: getGetAdminTermsQueryKey() }); client.invalidateQueries({ queryKey: getGetTermsQueryKey() }); },
+    onSuccess: (data) => { setTerms(data.terms); setSaveError(null); client.invalidateQueries({ queryKey: getGetAdminTermsQueryKey() }); client.invalidateQueries({ queryKey: getGetTermsQueryKey() }); },
+    onError: (error) => setSaveError(errorMessage(error, 'Could not save the terms.')),
   });
   return (
     <div className="max-w-3xl">
@@ -2015,6 +2051,7 @@ function TermsPanel() {
         </div>
         <button data-testid="button-save-terms" onClick={save} className="tb-btn tb-btn-primary"><Save size={14} /> Save</button>
       </div>
+      {saveError && <Notice error>{saveError}</Notice>}
       <div className="space-y-3">
         {current.map((term, index) => (
           <div className="flex gap-3" key={index}>
@@ -2033,12 +2070,14 @@ function SnapshotsPanel() {
   const revert = useRevertSnapshot();
   const client = useQueryClient();
   const snapshots = query.data ?? [];
+  const [revertError, setRevertError] = useState<string | null>(null);
   return (
     <div className="max-w-4xl">
       <div className="mb-6">
         <p className="eyebrow">Publication history</p>
         <p className="mt-3 text-sm" style={{ color: 'var(--pearl-dim)' }}>Every publish creates a recoverable point in the race.</p>
       </div>
+      {revertError && <Notice error>{revertError}</Notice>}
       <div className="border-y" style={{ borderColor: 'var(--hair-soft)' }}>
         {snapshots.map((snapshot) => (
           <div key={snapshot.id} className="flex flex-col gap-4 border-b py-5 sm:flex-row sm:items-center sm:justify-between" style={{ borderColor: 'var(--hair-soft)' }}>
@@ -2058,7 +2097,10 @@ function SnapshotsPanel() {
                 const reason = window.prompt(`Why revert the public board to ${snapshot.label}? (required)`);
                 if (reason == null) return;
                 if (reason.trim().length < 12) { window.alert('Please provide a reason of at least 12 characters.'); return; }
-                revert.mutate({ id: snapshot.id, data: { reason: reason.trim() } }, { onSuccess: () => { client.invalidateQueries({ queryKey: getGetStandingsQueryKey() }); client.invalidateQueries({ queryKey: getGetAdminSnapshotsQueryKey() }); } });
+                revert.mutate({ id: snapshot.id, data: { reason: reason.trim() } }, {
+                  onSuccess: () => { setRevertError(null); client.invalidateQueries({ queryKey: getGetStandingsQueryKey() }); client.invalidateQueries({ queryKey: getGetAdminSnapshotsQueryKey() }); },
+                  onError: (error) => setRevertError(errorMessage(error, 'Could not revert the public board.')),
+                });
               }} className="tb-btn tb-btn-ghost self-start"><RotateCcw size={13} /> Revert</button>}
           </div>
         ))}
