@@ -188,39 +188,50 @@ export function partitionZeroRows(rows: AggregatedRecord[]): { kept: AggregatedR
 
 // Travel Black runs the competition, so its own business and people are not
 // eligible trade partners; any line naming Travel Black is dropped from the
-// roster. Neil Markovits is excluded by name for the same reason. Matching is
-// case-insensitive and looks for the phrase anywhere in the field, so variants
-// such as "Travel Black Consultants" or "Neil Markovits (JHB)" are caught.
+// roster. A short list of people is excluded by name for the same reason, and
+// the label is what the review note shows. Matching is case-insensitive and
+// looks for the phrase anywhere in the field, so variants such as
+// "Travel Black Consultants" or "Junaid Baba (DBN)" are caught. The alternate
+// spelling of the first surname is kept so either form is removed.
 const EXCLUDED_COMPANY_PHRASES = ["travel black"];
-const EXCLUDED_CONSULTANT_PHRASES = ["neil markovits"];
+const EXCLUDED_CONSULTANTS: Array<{ label: string; phrases: string[] }> = [
+  { label: "Neil Markovitz", phrases: ["neil markovitz", "neil markovits"] },
+  { label: "Junaid Baba", phrases: ["junaid baba"] },
+  { label: "Charles Mugariwa", phrases: ["charles mugariwa"] },
+];
 
 function normalizeForMatch(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
-export type ExclusionReason = "travel_black" | "neil_markovits";
+export type ExclusionReason = { code: "travel_black" } | { code: "excluded_consultant"; label: string };
 
 export function exclusionReason(consultant: string, company: string): ExclusionReason | null {
   const person = normalizeForMatch(consultant);
   const agency = normalizeForMatch(company);
-  if (EXCLUDED_CONSULTANT_PHRASES.some((phrase) => person.includes(phrase))) return "neil_markovits";
+  const named = EXCLUDED_CONSULTANTS.find((entry) => entry.phrases.some((phrase) => person.includes(phrase)));
+  if (named) return { code: "excluded_consultant", label: named.label };
   if (EXCLUDED_COMPANY_PHRASES.some((phrase) => person.includes(phrase) || agency.includes(phrase))) {
-    return "travel_black";
+    return { code: "travel_black" };
   }
   return null;
 }
 
 export function partitionExcludedRows(rows: AggregatedRecord[]): {
   kept: AggregatedRecord[];
-  removed: { travelBlack: number; neilMarkovits: number };
+  removed: { travelBlack: number; consultants: Record<string, number> };
 } {
   const kept: AggregatedRecord[] = [];
-  const removed = { travelBlack: 0, neilMarkovits: 0 };
+  const removed: { travelBlack: number; consultants: Record<string, number> } = { travelBlack: 0, consultants: {} };
   for (const row of rows) {
     const reason = exclusionReason(row.consultant, row.company);
-    if (reason === "travel_black") removed.travelBlack += 1;
-    else if (reason === "neil_markovits") removed.neilMarkovits += 1;
-    else kept.push(row);
+    if (reason === null) {
+      kept.push(row);
+    } else if (reason.code === "travel_black") {
+      removed.travelBlack += 1;
+    } else {
+      removed.consultants[reason.label] = (removed.consultants[reason.label] ?? 0) + 1;
+    }
   }
   return { kept, removed };
 }
@@ -461,9 +472,9 @@ export function analyzeRow(input: AnalyzeInput): AnalyzeResult {
     issues.push({
       code: "EXCLUDED_ROW",
       message:
-        exclusion === "neil_markovits"
-          ? "Neil Markovits is excluded from the competition, so this row will not be published."
-          : "Rows relating to Travel Black are excluded from the competition, so this row will not be published.",
+        exclusion.code === "travel_black"
+          ? "Rows relating to Travel Black are excluded from the competition, so this row will not be published."
+          : `${exclusion.label} is excluded from the competition, so this row will not be published.`,
       level: "warning",
     });
   }
@@ -527,10 +538,10 @@ export type ValidateInput = {
   // Rows with a zero booking total are removed from `rows` before validation,
   // so their count is threaded through separately to warn the administrator.
   excludedZeroRows: number;
-  // Ineligible identities (Travel Black, Neil Markovits) are removed the same
-  // way; their counts drive the review note.
+  // Ineligible identities (Travel Black and the named consultants) are removed
+  // the same way; their counts drive the review note.
   excludedTravelBlackRows: number;
-  excludedNeilMarkovitsRows: number;
+  excludedConsultantRows: Record<string, number>;
   identities: IdentityMaps;
 };
 
@@ -635,10 +646,8 @@ export function validateReport(
       `${input.excludedTravelBlackRows} row${input.excludedTravelBlackRows === 1 ? "" : "s"} related to Travel Black`,
     );
   }
-  if (input.excludedNeilMarkovitsRows > 0) {
-    exclusionNotes.push(
-      `${input.excludedNeilMarkovitsRows} row${input.excludedNeilMarkovitsRows === 1 ? "" : "s"} for Neil Markovits`,
-    );
+  for (const [label, count] of Object.entries(input.excludedConsultantRows)) {
+    if (count > 0) exclusionNotes.push(`${count} row${count === 1 ? "" : "s"} for ${label}`);
   }
   if (exclusionNotes.length > 0) {
     reportIssues.push({

@@ -280,8 +280,9 @@ router.post("/admin/imports", requireAdminCsrf, upload.single("file"), async (re
   const dataRows = parsed.rows.filter(
     (row) => row.consultant.trim() !== "" || row.company.trim() !== "" || row.valueRaw.trim() !== "",
   );
-  // Ineligible identities (Travel Black and Neil Markovits) are removed first,
-  // then zero-value rows. Both are dropped before anything else touches them, so
+  // Ineligible identities (Travel Black and the named consultants) are removed
+  // first, then zero-value rows. Both are dropped before anything else touches
+  // them, so
   // they never reach review, the preview or the published board. The counts are
   // carried into validation to raise a review note.
   const { kept: eligibleRows, removed: excludedRows } = partitionExcludedRows(aggregateRows(dataRows));
@@ -319,7 +320,7 @@ router.post("/admin/imports", requireAdminCsrf, upload.single("file"), async (re
       tooManyRows: parsed.tooManyRows,
       excludedZeroRows,
       excludedTravelBlackRows: excludedRows.travelBlack,
-      excludedNeilMarkovitsRows: excludedRows.neilMarkovits,
+      excludedConsultantRows: excludedRows.consultants,
       identities,
     },
     extras,
