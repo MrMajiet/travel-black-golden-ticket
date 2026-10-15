@@ -45,7 +45,7 @@ import {
   type Settings,
   type Standings,
 } from '@workspace/api-client-react';
-import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, FileText, History, KeyRound, LockKeyhole, LogOut, Minus, RotateCcw, Save, SearchX, Settings2, Trash2, Trophy, Upload, UsersRound, X } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, FileText, History, KeyRound, LockKeyhole, LogOut, Minus, Plus, RotateCcw, Save, Search, SearchX, Settings2, Trash2, Trophy, Upload, UsersRound, X } from 'lucide-react';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ErrorBoundary } from '@/components/error-boundary';
@@ -1308,10 +1308,15 @@ function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
-function Notice({ children, error = false, className = 'text-xs' }: { children: ReactNode; error?: boolean; className?: string }) {
+function Notice({ children, error = false, success = false, className = 'text-xs' }: { children: ReactNode; error?: boolean; success?: boolean; className?: string }) {
+  const tone = error
+    ? { borderColor: 'var(--gold-600)', color: 'var(--gold-300)' }
+    : success
+      ? { borderColor: 'var(--gold-500)', color: 'var(--gold-200)' }
+      : { borderColor: 'var(--hair)', color: 'var(--pearl-dim)' };
   return (
-    <div className={`mb-6 flex items-center gap-3 border px-4 py-3 ${className}`} style={{ borderColor: error ? 'var(--gold-600)' : 'var(--hair)', color: error ? 'var(--gold-300)' : 'var(--pearl-dim)' }}>
-      <span className="h-1.5 w-1.5" style={{ background: 'var(--gold-400)' }} />{children}
+    <div className={`mb-6 flex items-center gap-3 border px-4 py-3 ${className}`} style={tone}>
+      {success ? <Check size={14} style={{ color: 'var(--gold-300)', flexShrink: 0 }} /> : <span className="h-1.5 w-1.5" style={{ background: 'var(--gold-400)' }} />}{children}
     </div>
   );
 }
@@ -1474,6 +1479,10 @@ function RosterPanel() {
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; label: string } | null>(null);
   const [pickOpen, setPickOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [rowQuery, setRowQuery] = useState('');
+  const successRef = useRef<HTMLDivElement | null>(null);
+  const scrollToSuccessRef = useRef(false);
   const insertedRange = useMemo(() => reportingPeriodToRange(label), [label]);
   const resumed = useResumeReport(openImportId);
 
@@ -1488,6 +1497,12 @@ function RosterPanel() {
     setOpenImportId(null);
     setActionError(null);
   }, [resumed.data]);
+
+  useEffect(() => {
+    if (!successMessage || !scrollToSuccessRef.current) return;
+    scrollToSuccessRef.current = false;
+    successRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [successMessage]);
 
   const source = picked ?? (raw.trim().length > 0 ? new File([raw], 'paste.csv', { type: 'text/csv' }) : null);
   const importId = report?.importInfo.id ?? null;
@@ -1510,6 +1525,7 @@ function RosterPanel() {
     setRaw('');
     setPicked(null);
     setPickOpen(false);
+    setSuccessMessage(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
@@ -1523,10 +1539,13 @@ function RosterPanel() {
     setDrafts({});
     setOpenImportId(null);
     setActionError(null);
+    setSuccessMessage(null);
+    setRowQuery('');
   };
 
   const submitUpload = () => {
     if (!source) return;
+    setSuccessMessage(null);
     upload.mutate(
       { data: { file: source, reportingPeriod: label } },
       {
@@ -1537,9 +1556,12 @@ function RosterPanel() {
           setOverrideWhenClosed(false);
           setDrafts({});
           setActionError(null);
+          setRowQuery('');
           queryClient.invalidateQueries({ queryKey: getGetAdminImportsQueryKey() });
+          const name = data.importInfo.sourceFilename ?? source.name;
+          setSuccessMessage(`Roster "${name}" uploaded and validated: ${data.summary.valid} valid, ${data.summary.error} error${data.summary.error === 1 ? '' : 's'}.`);
         },
-        onError: (error) => setActionError(errorMessage(error, 'Could not validate the roster.')),
+        onError: (error) => { setSuccessMessage(null); setActionError(errorMessage(error, 'Could not validate the roster.')); },
       },
     );
   };
@@ -1584,6 +1606,7 @@ function RosterPanel() {
 
   const runPublish = () => {
     if (importId == null || !canPublish) return;
+    setSuccessMessage(null);
     publish.mutate(
       { id: importId, data: { confirmDropped, ...(needsCutoffConfirm ? { confirmEarlierCutoff } : {}), ...(windowClosed ? { overrideWhenClosed } : {}) } },
       {
@@ -1593,8 +1616,10 @@ function RosterPanel() {
           queryClient.invalidateQueries({ queryKey: getGetAdminImportsQueryKey() });
           setActionError(null);
           clearImportState();
+          scrollToSuccessRef.current = true;
+          setSuccessMessage(`Roster published to the live board${label ? ` for ${label}` : ''}.`);
         },
-        onError: (error) => setActionError(errorMessage(error, 'Could not publish this report.')),
+        onError: (error) => { setSuccessMessage(null); setActionError(errorMessage(error, 'Could not publish this report.')); },
       },
     );
   };
@@ -1624,9 +1649,15 @@ function RosterPanel() {
   const pendingReport = report;
   const errorRows = pendingReport ? pendingReport.rows.filter((row) => row.errors.length > 0) : [];
   const cleanRows = pendingReport ? pendingReport.rows.filter((row) => row.errors.length === 0) : [];
+  const rowSearch = rowQuery.trim().toLowerCase();
+  const matchesRowSearch = (row: ImportRowReport) => !rowSearch || `${row.consultant ?? ''} ${row.company ?? ''}`.toLowerCase().includes(rowSearch);
+  const filteredErrorRows = errorRows.filter(matchesRowSearch);
+  const filteredCleanRows = cleanRows.filter(matchesRowSearch);
+  const noRowMatches = rowSearch.length > 0 && (!pendingReport || pendingReport.rows.length > 0) && filteredErrorRows.length === 0 && filteredCleanRows.length === 0;
   return (
     <div className="max-w-6xl">
       <Notice className="text-sm">Booking values are restricted to this private admin preview and are never sent to the public board.</Notice>
+      {successMessage && <div ref={successRef}><Notice success className="text-sm"><span data-testid="status-roster-success" role="status">{successMessage}</span></Notice></div>}
       {actionError && <Notice error className="text-sm">{actionError}</Notice>}
       <div className="grid gap-8 xl:grid-cols-2">
         <section className="border p-6 sm:p-8" style={{ borderColor: 'var(--hair)', background: 'var(--surface)' }}>
@@ -1750,30 +1781,36 @@ function RosterPanel() {
             </div>
             <p className="max-w-md text-right text-[11px] leading-relaxed" style={{ color: 'var(--pearl-faint)' }}>Fix values on error rows or exclude a row with the toggle. The server re-validates each correction.</p>
           </div>
-          {errorRows.length > 0 && (
+          <label className="mt-6 flex items-center gap-3 border px-4 py-3" style={{ borderColor: 'var(--hair)', background: 'var(--ink-2)' }}>
+            <Search size={15} style={{ color: 'var(--pearl-faint)', flexShrink: 0 }} />
+            <input data-testid="input-roster-search" value={rowQuery} onChange={(event) => setRowQuery(event.target.value)} placeholder="Search consultants or companies" className="w-full min-w-0 bg-transparent text-sm outline-none" style={{ color: 'var(--pearl)' }} />
+            {rowQuery && <button data-testid="button-clear-roster-search" type="button" onClick={() => setRowQuery('')} aria-label="Clear search" className="shrink-0" style={{ color: 'var(--pearl-faint)' }}><X size={14} /></button>}
+          </label>
+          {filteredErrorRows.length > 0 && (
             <div className="mt-6 border p-4" style={{ borderColor: 'var(--gold-700)', background: 'var(--ink-2)' }}>
               <div className="flex items-center justify-between gap-3">
                 <p className="tb-cap flex items-center gap-2" style={{ color: 'var(--gold-300)' }}>
                   <CircleAlert size={12} /> Identified errors
                 </p>
-                <p className="font-data text-[10px] uppercase tracking-[.12em]" style={{ color: 'var(--pearl-faint)' }}>{errorRows.length} row{errorRows.length === 1 ? '' : 's'}</p>
+                <p className="font-data text-[10px] uppercase tracking-[.12em]" style={{ color: 'var(--pearl-faint)' }}>{filteredErrorRows.length} row{filteredErrorRows.length === 1 ? '' : 's'}</p>
               </div>
               <div className="mt-3 max-h-[26rem] overflow-auto border-y" style={{ borderColor: 'var(--hair-soft)' }}>
-                {errorRows.map((row) => <RowRow key={row.id} row={row} draft={drafts[row.id]} setDraft={(draft) => setDrafts((prev) => ({ ...prev, [row.id]: draft }))} onSave={() => saveRow(row)} onReject={(rejected) => toggleRejected(row, rejected)} busy={patchRow.isPending} />)}
+                {filteredErrorRows.map((row) => <RowRow key={row.id} row={row} draft={drafts[row.id]} setDraft={(draft) => setDrafts((prev) => ({ ...prev, [row.id]: draft }))} onSave={() => saveRow(row)} onReject={(rejected) => toggleRejected(row, rejected)} busy={patchRow.isPending} />)}
               </div>
             </div>
           )}
-          {cleanRows.length > 0 && (
+          {filteredCleanRows.length > 0 && (
             <div className="mt-6">
               <div className="flex items-center justify-between gap-3">
                 <p className="tb-cap" style={{ color: 'var(--pearl-faint)' }}>Valid rows</p>
-                <p className="font-data text-[10px] uppercase tracking-[.12em]" style={{ color: 'var(--pearl-faint)' }}>{cleanRows.length} row{cleanRows.length === 1 ? '' : 's'}</p>
+                <p className="font-data text-[10px] uppercase tracking-[.12em]" style={{ color: 'var(--pearl-faint)' }}>{filteredCleanRows.length} row{filteredCleanRows.length === 1 ? '' : 's'}</p>
               </div>
               <div className="mt-3 max-h-[34rem] overflow-auto border-y" style={{ borderColor: 'var(--hair-soft)' }}>
-                {cleanRows.map((row) => <RowRow key={row.id} row={row} draft={drafts[row.id]} setDraft={(draft) => setDrafts((prev) => ({ ...prev, [row.id]: draft }))} onSave={() => saveRow(row)} onReject={(rejected) => toggleRejected(row, rejected)} busy={patchRow.isPending} />)}
+                {filteredCleanRows.map((row) => <RowRow key={row.id} row={row} draft={drafts[row.id]} setDraft={(draft) => setDrafts((prev) => ({ ...prev, [row.id]: draft }))} onSave={() => saveRow(row)} onReject={(rejected) => toggleRejected(row, rejected)} busy={patchRow.isPending} />)}
               </div>
             </div>
           )}
+          {noRowMatches && <div className="mt-6 border border-dashed p-10 text-center text-sm" style={{ borderColor: 'var(--hair)', color: 'var(--pearl-faint)' }}>No consultants or companies match "{rowQuery.trim()}".</div>}
           {pendingReport.rows.length === 0 && <div className="mt-6 border border-dashed p-10 text-center text-sm" style={{ borderColor: 'var(--hair)', color: 'var(--pearl-faint)' }}>No data rows were found in the file.</div>}
         </section>
       )}
@@ -1990,10 +2027,18 @@ function PrizesPanel() {
   const query = useGetAdminPrizes({ query: { queryKey: getGetAdminPrizesQueryKey() } });
   const update = useUpdateAdminPrizes();
   const client = useQueryClient();
-  const [prizes, setPrizes] = useState<Prize[]>([]);
+  const [prizes, setPrizes] = useState<Prize[] | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const current = prizes.length ? prizes : query.data ?? [];
+  const current = prizes ?? query.data ?? [];
+  const nextPrizeId = useRef(-1);
   const change = (id: number, key: keyof Prize, value: string) => setPrizes(current.map((prize) => prize.id === id ? { ...prize, [key]: key === 'sortOrder' ? Number(value) : value } : prize));
+  const addPrize = () => {
+    if (current.length >= 100) return;
+    nextPrizeId.current -= 1;
+    const sortOrder = current.reduce((max, prize) => Math.max(max, prize.sortOrder), -1) + 1;
+    setPrizes([...current, { id: nextPrizeId.current, rankLabel: `${current.length + 1}`, tierLabel: 'New tier', title: 'New prize', detail: '', isDraft: true, sortOrder }]);
+  };
+  const removePrize = (id: number) => setPrizes(current.filter((prize) => prize.id !== id));
   const save = () => update.mutate({ data: { prizes: current.map(({ id: _id, ...prize }) => prize) } }, {
     onSuccess: (data) => { setPrizes(data); setSaveError(null); client.invalidateQueries({ queryKey: getGetAdminPrizesQueryKey() }); client.invalidateQueries({ queryKey: getGetPrizesQueryKey() }); },
     onError: (error) => setSaveError(errorMessage(error, 'Could not save the prizes.')),
@@ -2006,7 +2051,10 @@ function PrizesPanel() {
           <p className="eyebrow">Published reward list</p>
           <p className="mt-3 text-sm" style={{ color: 'var(--pearl-dim)' }}>Draft prizes remain private until marked ready.</p>
         </div>
-        <button data-testid="button-save-prizes" onClick={save} disabled={!current.length || update.isPending} className="tb-btn tb-btn-primary"><Save size={14} /> Save</button>
+        <div className="flex items-center gap-2">
+          <button data-testid="button-add-prize" onClick={addPrize} disabled={current.length >= 100} className="tb-btn tb-btn-ghost"><Plus size={14} /> Add prize</button>
+          <button data-testid="button-save-prizes" onClick={save} disabled={!current.length || update.isPending} className="tb-btn tb-btn-primary"><Save size={14} /> Save</button>
+        </div>
       </div>
       {saveError && <Notice error>{saveError}</Notice>}
       <div className="space-y-3">
@@ -2014,9 +2062,12 @@ function PrizesPanel() {
           <div key={prize.id} className="border p-5" style={{ borderColor: 'var(--hair)', background: 'var(--surface)' }}>
             <div className="mb-4 flex items-center justify-between">
               <span className="font-data text-xs" style={{ color: 'var(--gold-500)' }}>{prize.rankLabel}</span>
-              <label className="flex items-center gap-2 font-data text-[9px] uppercase tracking-[.1em]" style={{ color: 'var(--pearl-faint)' }}>
-                <input data-testid={`input-prize-draft-${prize.id}`} type="checkbox" checked={prize.isDraft} onChange={(event) => setPrizes(current.map((item) => item.id === prize.id ? { ...item, isDraft: event.target.checked } : item))} /> Draft
-              </label>
+              <div className="flex items-center gap-4">
+                <label className="flex items-center gap-2 font-data text-[9px] uppercase tracking-[.1em]" style={{ color: 'var(--pearl-faint)' }}>
+                  <input data-testid={`input-prize-draft-${prize.id}`} type="checkbox" checked={prize.isDraft} onChange={(event) => setPrizes(current.map((item) => item.id === prize.id ? { ...item, isDraft: event.target.checked } : item))} /> Draft
+                </label>
+                <button data-testid={`button-remove-prize-${prize.id}`} onClick={() => removePrize(prize.id)} aria-label="Remove prize" title="Remove prize" className="rounded-[2px] border border-transparent p-1.5 transition-colors hover:border-[var(--gold-600)] hover:bg-[rgba(201,153,34,0.10)] hover:text-[var(--gold-200)]" style={{ color: 'var(--pearl-faint)' }}><Trash2 size={14} /></button>
+              </div>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <label><span className="tb-cap">Title</span><input data-testid={`input-prize-title-${prize.id}`} value={prize.title} onChange={(event) => change(prize.id, 'title', event.target.value)} className="tb-input mt-2" /></label>

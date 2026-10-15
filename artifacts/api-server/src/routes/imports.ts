@@ -34,12 +34,15 @@ import {
   computeCoverage,
   countOccurrences,
   dayLabelOf,
+  exclusionReason,
   loadIdentityMaps,
   monthLabelOf,
   monthsBetween,
   parseBookingDate,
   parseCsv,
   parseValue,
+  partitionExcludedRows,
+  partitionZeroRows,
   validateReport,
   type PreviewExtras,
   type RowIssue,
@@ -229,7 +232,13 @@ async function rebuildReport(importRow: Import): Promise<ImportReportDto> {
   const accepted = dbRows
     .filter(
       (row) =>
-        row.value != null && row.consultant && row.company && row.validationStatus !== "error" && !row.rejected,
+        row.value != null &&
+        Number(row.value) !== 0 &&
+        exclusionReason(row.consultant ?? "", row.company ?? "") === null &&
+        row.consultant &&
+        row.company &&
+        row.validationStatus !== "error" &&
+        !row.rejected,
     )
     .map((row) => ({
       consultant: row.consultant as string,
@@ -271,7 +280,12 @@ router.post("/admin/imports", requireAdminCsrf, upload.single("file"), async (re
   const dataRows = parsed.rows.filter(
     (row) => row.consultant.trim() !== "" || row.company.trim() !== "" || row.valueRaw.trim() !== "",
   );
-  const rosterRows = aggregateRows(dataRows);
+  // Ineligible identities (Travel Black and Neil Markovits) are removed first,
+  // then zero-value rows. Both are dropped before anything else touches them, so
+  // they never reach review, the preview or the published board. The counts are
+  // carried into validation to raise a review note.
+  const { kept: eligibleRows, removed: excludedRows } = partitionExcludedRows(aggregateRows(dataRows));
+  const { kept: rosterRows, removed: excludedZeroRows } = partitionZeroRows(eligibleRows);
   const acceptedValues = rosterRows
     .map((row) => ({
       consultant: row.consultant.trim(),
@@ -303,6 +317,9 @@ router.post("/admin/imports", requireAdminCsrf, upload.single("file"), async (re
       rawErrors: parsed.rawErrors,
       reportingPeriod: effectivePeriod,
       tooManyRows: parsed.tooManyRows,
+      excludedZeroRows,
+      excludedTravelBlackRows: excludedRows.travelBlack,
+      excludedNeilMarkovitsRows: excludedRows.neilMarkovits,
       identities,
     },
     extras,
@@ -594,7 +611,13 @@ router.post("/admin/imports/:id/publish", requireAdminCsrf, async (req, res): Pr
   const accepted = dbRows
     .filter(
       (row) =>
-        row.consultant && row.company && row.value != null && row.validationStatus !== "error" && !row.rejected,
+        row.consultant &&
+        row.company &&
+        row.value != null &&
+        Number(row.value) !== 0 &&
+        exclusionReason(row.consultant, row.company) === null &&
+        row.validationStatus !== "error" &&
+        !row.rejected,
     )
     .map((row) => ({
       consultant: row.consultant as string,

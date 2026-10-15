@@ -165,6 +165,66 @@ export function aggregateRows(rows: NormalizedRecord[]): AggregatedRecord[] {
   return result;
 }
 
+// A zero booking total means a consultant recorded no sales for the period, so
+// there is nothing for them to race with. Rather than publish them sitting on
+// the start line (which the distance floor would render as a false "1km" gap),
+// their row is removed from the roster entirely and the count is surfaced in
+// the report, so the omission is deliberate and visible to the administrator.
+// Only a clean zero is stripped: a row whose value could not be read stays in
+// place as an error rather than being silently discarded.
+export function partitionZeroRows(rows: AggregatedRecord[]): { kept: AggregatedRecord[]; removed: number } {
+  const kept: AggregatedRecord[] = [];
+  let removed = 0;
+  for (const row of rows) {
+    const parsed = parseValue(row.valueRaw);
+    if (parsed.issue === null && parsed.value === 0) {
+      removed += 1;
+      continue;
+    }
+    kept.push(row);
+  }
+  return { kept, removed };
+}
+
+// Travel Black runs the competition, so its own business and people are not
+// eligible trade partners; any line naming Travel Black is dropped from the
+// roster. Neil Markovits is excluded by name for the same reason. Matching is
+// case-insensitive and looks for the phrase anywhere in the field, so variants
+// such as "Travel Black Consultants" or "Neil Markovits (JHB)" are caught.
+const EXCLUDED_COMPANY_PHRASES = ["travel black"];
+const EXCLUDED_CONSULTANT_PHRASES = ["neil markovits"];
+
+function normalizeForMatch(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+export type ExclusionReason = "travel_black" | "neil_markovits";
+
+export function exclusionReason(consultant: string, company: string): ExclusionReason | null {
+  const person = normalizeForMatch(consultant);
+  const agency = normalizeForMatch(company);
+  if (EXCLUDED_CONSULTANT_PHRASES.some((phrase) => person.includes(phrase))) return "neil_markovits";
+  if (EXCLUDED_COMPANY_PHRASES.some((phrase) => person.includes(phrase) || agency.includes(phrase))) {
+    return "travel_black";
+  }
+  return null;
+}
+
+export function partitionExcludedRows(rows: AggregatedRecord[]): {
+  kept: AggregatedRecord[];
+  removed: { travelBlack: number; neilMarkovits: number };
+} {
+  const kept: AggregatedRecord[] = [];
+  const removed = { travelBlack: 0, neilMarkovits: 0 };
+  for (const row of rows) {
+    const reason = exclusionReason(row.consultant, row.company);
+    if (reason === "travel_black") removed.travelBlack += 1;
+    else if (reason === "neil_markovits") removed.neilMarkovits += 1;
+    else kept.push(row);
+  }
+  return { kept, removed };
+}
+
 export type Coverage = {
   startDate: string | null;
   cutoffDate: string | null;
@@ -386,7 +446,27 @@ export function analyzeRow(input: AnalyzeInput): AnalyzeResult {
     issues.push({ code: "MISSING_COMPANY", message: "An agency or company name is required.", level: "error" });
   }
   const purpose = parseValue(input.valueRaw);
-  if (purpose.issue) issues.push(purpose.issue);
+  if (purpose.issue) {
+    issues.push(purpose.issue);
+  } else if (purpose.value === 0) {
+    issues.push({
+      code: "ZERO_VALUE",
+      message: "A zero booking value is excluded from the race and will not be published.",
+      level: "warning",
+    });
+  }
+
+  const exclusion = exclusionReason(consultant, company);
+  if (exclusion !== null) {
+    issues.push({
+      code: "EXCLUDED_ROW",
+      message:
+        exclusion === "neil_markovits"
+          ? "Neil Markovits is excluded from the competition, so this row will not be published."
+          : "Rows relating to Travel Black are excluded from the competition, so this row will not be published.",
+      level: "warning",
+    });
+  }
 
   if (input.dateRaw !== undefined) {
     const when = parseBookingDate(input.dateRaw);
@@ -444,6 +524,13 @@ export type ValidateInput = {
   rawErrors: string[];
   reportingPeriod: string;
   tooManyRows: boolean;
+  // Rows with a zero booking total are removed from `rows` before validation,
+  // so their count is threaded through separately to warn the administrator.
+  excludedZeroRows: number;
+  // Ineligible identities (Travel Black, Neil Markovits) are removed the same
+  // way; their counts drive the review note.
+  excludedTravelBlackRows: number;
+  excludedNeilMarkovitsRows: number;
   identities: IdentityMaps;
 };
 
@@ -532,6 +619,31 @@ export function validateReport(
     reportIssues.push({
       code: "UNEXPECTED_COLUMNS",
       message: `Ignoring the following columns: ${input.extraColumns.join(", ")}.`,
+      level: "warning",
+    });
+  }
+  if (input.excludedZeroRows > 0) {
+    reportIssues.push({
+      code: "ZERO_VALUE_ROWS",
+      message: `Excluded ${input.excludedZeroRows} row${input.excludedZeroRows === 1 ? "" : "s"} with a zero booking value: a consultant with no bookings does not race.`,
+      level: "warning",
+    });
+  }
+  const exclusionNotes: string[] = [];
+  if (input.excludedTravelBlackRows > 0) {
+    exclusionNotes.push(
+      `${input.excludedTravelBlackRows} row${input.excludedTravelBlackRows === 1 ? "" : "s"} related to Travel Black`,
+    );
+  }
+  if (input.excludedNeilMarkovitsRows > 0) {
+    exclusionNotes.push(
+      `${input.excludedNeilMarkovitsRows} row${input.excludedNeilMarkovitsRows === 1 ? "" : "s"} for Neil Markovits`,
+    );
+  }
+  if (exclusionNotes.length > 0) {
+    reportIssues.push({
+      code: "EXCLUDED_ROWS",
+      message: `Removed ${exclusionNotes.join(" and ")} from this upload: they are not eligible for the competition.`,
       level: "warning",
     });
   }
