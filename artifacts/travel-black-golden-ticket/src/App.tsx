@@ -2250,7 +2250,11 @@ function AdminPage() {
     client.invalidateQueries({ queryKey: getGetAdminSessionQueryKey() });
   };
   if (!entryAuthenticated) return <AdminLogin onLoggedIn={completeLogin} />;
-  if (session.isPending || session.isFetching) return <Shell><div className="min-h-[100dvh] p-8"><div className="h-5 w-36 animate-pulse" style={{ background: 'var(--surface-2)' }} /><div className="mt-16 h-10 w-72 animate-pulse" style={{ background: 'var(--surface-2)' }} /></div></Shell>;
+  // Only the first load blanks the desk. A background re-check, such as the one
+  // refetchOnWindowFocus runs when the browser tab regains focus, must not
+  // unmount the panels: doing so threw away an in-progress roster review. If the
+  // re-check finds the session gone, the guard below ejects to the login screen.
+  if (session.isPending) return <Shell><div className="min-h-[100dvh] p-8"><div className="h-5 w-36 animate-pulse" style={{ background: 'var(--surface-2)' }} /><div className="mt-16 h-10 w-72 animate-pulse" style={{ background: 'var(--surface-2)' }} /></div></Shell>;
   if (session.isError || !authenticated) return <AdminLogin onLoggedIn={completeLogin} />;
   const forceLoggedOut = () => {
     setCsrfTokenGetter(null);
@@ -2266,7 +2270,13 @@ function AdminPage() {
   });
   return (
     <AdminLayout section={section} setSection={setSection} onLogout={logoutNow} logoutPending={logout.isPending}>
-      {section === 'roster' && <RosterPanel />}
+      {/*
+        The roster desk stays mounted and is hidden with CSS when another
+        section is active, so an upload that has been validated but not yet
+        published survives moving between admin sections. The remaining panels
+        are cheap to rebuild and mount on demand.
+      */}
+      <div style={{ display: section === 'roster' ? undefined : 'none' }}><RosterPanel /></div>
       {section === 'settings' && <SettingsPanel />}
       {section === 'prizes' && <PrizesPanel />}
       {section === 'terms' && <TermsPanel />}
